@@ -35,8 +35,8 @@
             mono: ['JetBrains Mono', 'monospace']
           },
           boxShadow: {
-            press: '0 10px 30px -12px rgba(31, 29, 26, 0.12), 0 2px 6px rgba(31, 29, 26, 0.04)',
-            pressSm: '0 4px 14px -4px rgba(31, 29, 26, 0.08)',
+            press: '0 8px 24px -12px rgba(31, 29, 26, 0.10), 0 2px 6px rgba(31, 29, 26, 0.04)',
+            pressSm: '0 3px 10px -4px rgba(31, 29, 26, 0.07)',
             tileMini: '0 2px 0 #D99B38',
             tileHero: '0 4px 0 #C97A10',
             tileEmerald: '0 4px 0 #094A3A'
@@ -55,7 +55,7 @@
     }
 
     .press-btn {
-      transition: transform 110ms ease, box-shadow 110ms ease, background-color 140ms ease, border-color 140ms ease;
+      transition: transform 90ms ease, background-color 120ms ease, border-color 120ms ease;
     }
 
     .press-btn:active:not(:disabled) {
@@ -65,28 +65,32 @@
     @keyframes tileDrop {
       0% {
         opacity: 0;
-        transform: translateY(6px) scale(0.985);
+        transform: translateY(5px);
       }
       100% {
         opacity: 1;
-        transform: translateY(0) scale(1);
+        transform: translateY(0);
       }
     }
 
     .animate-tile {
-      animation: tileDrop 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      animation: tileDrop 200ms ease-out forwards;
     }
 
     @keyframes boomShake {
-      0%, 100% { transform: translateX(0) rotate(0deg); }
-      20% { transform: translateX(-6px) rotate(-1deg); }
-      40% { transform: translateX(6px) rotate(1deg); }
-      60% { transform: translateX(-4px) rotate(-0.5deg); }
-      80% { transform: translateX(4px) rotate(0.5deg); }
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-5px); }
+      50% { transform: translateX(5px); }
+      75% { transform: translateX(-3px); }
     }
 
     .animate-boom {
-      animation: boomShake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+      animation: boomShake 360ms ease-in-out both;
+    }
+
+    .chain-scroll {
+      -webkit-overflow-scrolling: touch;
+      contain: content;
     }
 
     .chain-scroll::-webkit-scrollbar {
@@ -102,6 +106,16 @@
       background: #D4C9B8;
       border-radius: 9999px;
     }
+
+    /* Hide number input arrows for clean editorial timer input */
+    input[type='number']::-webkit-inner-spin-button,
+    input[type='number']::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type='number'] {
+      -moz-appearance: textfield;
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col bg-parchment text-charcoal">
@@ -112,16 +126,15 @@
     // 1. CLOUD MULTIPLAYER BACKEND (FIREBASE REALTIME DB OVER HTTPS + SSE)
     // =========================================================================
     const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.firebasedatabase.app';
-    const STORAGE_PREFIX = 'wordchain_room_v3_';
+    const STORAGE_PREFIX = 'wordchain_room_v4_';
 
     let activeUnsubscribe = null;
     let activeSubscribedCode = null;
     let roomSubscriberCallback = null;
+    let lastKnownStampByCode = new Map();
     let cloudHealthy = true;
 
     function getClientId() {
-      // Use sessionStorage so two tabs/windows in the same browser act as distinct players,
-      // while surviving page refreshes on mobile browsers.
       let id = sessionStorage.getItem('wordchain_client_id');
       if (!id) {
         id = 'p_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -132,7 +145,6 @@
 
     function normalizeRoomPayload(data) {
       if (!data || typeof data !== 'object' || !data.code) return null;
-      // Firebase strips empty arrays ([]), so restore array structures reliably
       data.usedWords = Array.isArray(data.usedWords)
         ? data.usedWords
         : data.usedWords && typeof data.usedWords === 'object'
@@ -147,9 +159,8 @@
     }
 
     async function initMultiplayerBackend() {
-      // Quick connectivity check on boot
       try {
-        const probe = await fetch(`${FIREBASE_DB_URL}/_ping.json`, { method: 'GET', cache: 'no-store' });
+        const probe = await fetch(`${FIREBASE_DB_URL}/_ping.json`, { method: 'GET' });
         cloudHealthy = probe.status !== 401 && probe.status !== 403;
       } catch (_) {
         cloudHealthy = false;
@@ -160,21 +171,21 @@
       if (!room || !room.code) return;
       const code = room.code.trim().toUpperCase();
       room.code = code;
-      room.updatedAt = Date.now();
+      // Guarantee strictly increasing timestamp so local & remote deduping works cleanly
+      const prevStamp = lastKnownStampByCode.get(code) || 0;
+      room.updatedAt = Math.max(Date.now(), prevStamp + 1);
+      lastKnownStampByCode.set(code, room.updatedAt);
 
       const normalized = normalizeRoomPayload(JSON.parse(JSON.stringify(room)));
 
-      // Save local cache copy
       try {
         localStorage.setItem(STORAGE_PREFIX + code, JSON.stringify(normalized));
       } catch (_) {}
 
-      // Push immediately to same-tab subscriber so UI updates instantaneously
       if (activeSubscribedCode === code && typeof roomSubscriberCallback === 'function') {
         roomSubscriberCallback(JSON.parse(JSON.stringify(normalized)));
       }
 
-      // Sync to Firebase Realtime Database over standard HTTPS port 443
       const res = await fetch(`${FIREBASE_DB_URL}/rooms/${code}.json`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -196,7 +207,7 @@
       if (!code) return null;
 
       try {
-        const res = await fetch(`${FIREBASE_DB_URL}/rooms/${code}.json?t=${Date.now()}`, {
+        const res = await fetch(`${FIREBASE_DB_URL}/rooms/${code}.json`, {
           method: 'GET',
           cache: 'no-store'
         });
@@ -222,7 +233,6 @@
         if (err && err.message === 'PERMISSION_DENIED') {
           throw err;
         }
-        console.warn('Cloud fetch error, checking local fallback:', err);
       }
 
       try {
@@ -245,19 +255,20 @@
       if (!code) return;
 
       activeSubscribedCode = code;
-      roomSubscriberCallback = callback;
-
       let stopped = false;
-      let lastDeliveredStamp = 0;
       let es = null;
+      let sseConnected = false;
 
-      const deliver = (roomObj) => {
+      const deliverIfNew = (roomObj) => {
         if (stopped) return;
         const clean = normalizeRoomPayload(roomObj);
         if (!clean) return;
         const stamp = Number(clean.updatedAt) || 0;
-        if (stamp >= lastDeliveredStamp) {
-          lastDeliveredStamp = stamp;
+        const prev = lastKnownStampByCode.get(code) || 0;
+
+        // STRICT '>' check prevents redundant mobile DOM re-renders every poll cycle!
+        if (stamp > prev) {
+          lastKnownStampByCode.set(code, stamp);
           try {
             localStorage.setItem(STORAGE_PREFIX + code, JSON.stringify(clean));
           } catch (_) {}
@@ -265,15 +276,21 @@
         }
       };
 
+      // Allow persistRoom on the same device to push immediate UI updates
+      roomSubscriberCallback = (localRoom) => {
+        if (!stopped && localRoom) {
+          callback(localRoom);
+        }
+      };
+
       const pullLatest = async () => {
-        if (stopped) return;
+        if (stopped || document.hidden) return;
         try {
           const latest = await fetchRoomOnce(code);
-          if (latest) deliver(latest);
+          if (latest) deliverIfNew(latest);
         } catch (_) {}
       };
 
-      // 1. Real-time Server-Sent Events (SSE) stream from Firebase
       const connectSse = () => {
         if (stopped || !('EventSource' in window)) return;
         if (es) {
@@ -281,12 +298,18 @@
         }
         try {
           es = new EventSource(`${FIREBASE_DB_URL}/rooms/${code}.json`);
+          es.onopen = () => {
+            sseConnected = true;
+          };
+          es.onerror = () => {
+            sseConnected = false;
+          };
           es.addEventListener('put', (e) => {
             if (stopped) return;
             try {
               const packet = JSON.parse(e.data);
               if (packet && packet.path === '/' && packet.data) {
-                deliver(packet.data);
+                deliverIfNew(packet.data);
               } else {
                 pullLatest();
               }
@@ -297,15 +320,20 @@
           es.addEventListener('patch', () => {
             pullLatest();
           });
-        } catch (_) {}
+        } catch (_) {
+          sseConnected = false;
+        }
       };
 
       connectSse();
 
-      // 2. Fast 1.5s backup poll (essential for mobile in-app browsers & iOS background resume)
-      const pollTimer = setInterval(pullLatest, 1500);
+      // Gentle fallback poll (3.5s when SSE is open, 2s if SSE dropped on mobile webview)
+      const pollTimer = setInterval(() => {
+        if (!sseConnected || Date.now() % 2 === 0) {
+          pullLatest();
+        }
+      }, 2200);
 
-      // 3. Re-sync immediately when user switches back from WhatsApp / phone call on mobile
       const onVisibilityChange = () => {
         if (!document.hidden && !stopped) {
           pullLatest();
@@ -332,15 +360,137 @@
     }
 
     // =========================================================================
-    // 2. CATEGORIES, WORD VALIDATION & SENTENCE CHALLENGE RULES
+    // 2. REAL ENGLISH DICTIONARY ENGINE (275,000+ WORD LIST + API FALLBACK)
+    // =========================================================================
+    let englishDictionarySet = null;
+    let dictionaryLoadingPromise = null;
+    const verifiedWordCache = new Map(); // word -> boolean
+
+    // Load comprehensive 275k+ English dictionary asynchronously (cached by browser CDN)
+    function preloadEnglishDictionary() {
+      if (englishDictionarySet) return Promise.resolve(englishDictionarySet);
+      if (dictionaryLoadingPromise) return dictionaryLoadingPromise;
+
+      dictionaryLoadingPromise = fetch('https://cdn.jsdelivr.net/npm/an-array-of-english-words@2.0.0/index.json')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((arr) => {
+          if (Array.isArray(arr) && arr.length > 50000) {
+            englishDictionarySet = new Set(arr.map((w) => String(w).toLowerCase()));
+            // Seed all category words & common valid 2-letter English words
+            ['am', 'an', 'as', 'at', 'be', 'by', 'do', 'go', 'he', 'hi', 'if', 'in', 'is', 'it', 'me', 'my', 'no', 'of', 'oh', 'ok', 'on', 'or', 'ox', 'so', 'to', 'up', 'us', 'we'].forEach((w) =>
+              englishDictionarySet.add(w)
+            );
+            Object.values(CATEGORY_SETS).forEach((set) => {
+              set.forEach((w) => englishDictionarySet.add(w));
+            });
+          }
+          return englishDictionarySet;
+        })
+        .catch(() => null);
+
+      return dictionaryLoadingPromise;
+    }
+
+    // Reject obvious keyboard mash quickly even if offline
+    function looksLikeGibberishOffline(word) {
+      // Must contain at least one vowel (including 'y')
+      if (!/[aeiouy]/i.test(word)) return true;
+      // 4+ identical letters in a row (e.g., "aaaa")
+      if (/(.)\1\1\1/.test(word)) return true;
+      // 6+ consonants in a row (e.g., "sgfkdgkdjgdklt")
+      if (/[^aeiouy]{6,}/i.test(word)) return true;
+      return false;
+    }
+
+    async function isRealEnglishWord(rawWord) {
+      const word = sanitizeWordInput(rawWord);
+      if (!word) return false;
+
+      if (verifiedWordCache.has(word)) {
+        return verifiedWordCache.get(word);
+      }
+
+      // Always accept curated category words (including proper places like 'kyoto', 'seoul')
+      for (const set of Object.values(CATEGORY_SETS)) {
+        if (set.has(word)) {
+          verifiedWordCache.set(word, true);
+          return true;
+        }
+      }
+
+      // 1. Check 275k+ in-memory English dictionary Set first (0ms instant check)
+      if (!englishDictionarySet) {
+        await Promise.race([
+          preloadEnglishDictionary(),
+          new Promise((r) => setTimeout(r, 1200))
+        ]);
+      }
+
+      if (englishDictionarySet) {
+        const exists = englishDictionarySet.has(word);
+        if (exists) {
+          verifiedWordCache.set(word, true);
+          return true;
+        }
+        // Double-check modern words / proper nouns via Datamuse dictionary metadata before rejecting
+      }
+
+      if (looksLikeGibberishOffline(word)) {
+        verifiedWordCache.set(word, false);
+        return false;
+      }
+
+      // 2. Fallback / supplemental online dictionary check (Datamuse lexical frequency + DictionaryAPI)
+      try {
+        const dmRes = await fetch(`https://api.datamuse.com/words?sp=${encodeURIComponent(word)}&md=d&max=1`);
+        if (dmRes.ok) {
+          const dmJson = await dmRes.json();
+          if (
+            Array.isArray(dmJson) &&
+            dmJson.length > 0 &&
+            dmJson[0].word &&
+            dmJson[0].word.toLowerCase() === word &&
+            Array.isArray(dmJson[0].defs) &&
+            dmJson[0].defs.length > 0
+          ) {
+            verifiedWordCache.set(word, true);
+            return true;
+          }
+        }
+      } catch (_) {}
+
+      try {
+        const dictRes = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`);
+        if (dictRes.ok) {
+          verifiedWordCache.set(word, true);
+          return true;
+        }
+        if (dictRes.status === 404) {
+          verifiedWordCache.set(word, false);
+          return false;
+        }
+      } catch (_) {}
+
+      // If 275k dictionary loaded and didn't have it, and APIs didn't confirm it, reject it
+      if (englishDictionarySet) {
+        verifiedWordCache.set(word, false);
+        return false;
+      }
+
+      // Last-resort offline heuristic if CDN & APIs were unreachable
+      return !looksLikeGibberishOffline(word);
+    }
+
+    // =========================================================================
+    // 3. CATEGORIES, WORD VALIDATION & SENTENCE CHALLENGE RULES
     // =========================================================================
     const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
     const CATEGORIES = {
       all: {
         label: 'Classic All',
-        tag: 'Any Word',
-        hint: 'Any valid word of 2+ letters works—link the chain and keep the momentum going.',
+        tag: 'Real English Words',
+        hint: 'Any real English dictionary word of 2+ letters works—no gibberish allowed!',
         botWords: [
           'lantern', 'nectar', 'ember', 'ripple', 'voyage', 'marble', 'orchard', 'horizon',
           'breeze', 'compass', 'meadow', 'sunlight', 'island', 'whisper', 'harbor', 'canyon',
@@ -695,6 +845,10 @@
       return Boolean(room && room.requireSentence);
     }
 
+    function isHardModeWaitingForOpponent(room) {
+      return isHardMode(room) && (!room.players || room.players.length < 2);
+    }
+
     function getHardModePickers(room) {
       const alternate = room.hardCadence === 'alternate';
       const swap = alternate && room.roundNumber % 2 === 0;
@@ -729,7 +883,7 @@
       );
     }
 
-    function validateMove(room, rawWord, rawSentence) {
+    async function validateMove(room, rawWord, rawSentence) {
       const word = sanitizeWordInput(rawWord);
       const sentence = (rawSentence || '').trim();
       const minLen = isHardMode(room) ? 3 : 2;
@@ -737,7 +891,7 @@
       if (!word || word.length < minLen) {
         return {
           valid: false,
-          reason: `Enter a valid word of at least ${minLen} letters.`
+          reason: `Enter a valid English word of at least ${minLen} letters.`
         };
       }
 
@@ -780,6 +934,15 @@
           return {
             valid: false,
             reason: `"${word}" isn't in the ${catLabel} word list—pick another ${catLabel.toLowerCase()} word.`
+          };
+        }
+      } else {
+        // Real English Dictionary Validation!
+        const realWord = await isRealEnglishWord(word);
+        if (!realWord) {
+          return {
+            valid: false,
+            reason: `"${word.toUpperCase()}" is not a recognized English dictionary word!`
           };
         }
       }
@@ -938,6 +1101,12 @@
       }
     }
 
+    function sanitizeTimerSeconds(val) {
+      const num = Math.floor(Number(val));
+      if (isNaN(num) || num <= 0) return 0;
+      return Math.min(Math.max(num, 3), 600);
+    }
+
     async function createRoom({
       hostName,
       gameMode,
@@ -953,7 +1122,7 @@
       const myId = getClientId();
       const cleanName = (hostName || '').trim() || 'Player 1';
       const isHard = gameMode === 'hard';
-      const secs = Number(turnSeconds) || 0;
+      const secs = sanitizeTimerSeconds(turnSeconds);
 
       const players = [
         {
@@ -966,7 +1135,8 @@
         }
       ];
 
-      if (includeBot || isHard) {
+      // Respect includeBot toggle in BOTH Standard and Hard Mode!
+      if (includeBot) {
         players.push({
           id: 'bot_letterpress',
           name: 'LetterBot',
@@ -1001,7 +1171,9 @@
         endReason: null,
         boomBanner: null,
         lastEvent: isHard
-          ? `HARD MODE (1v1) opened by ${cleanName}! Pick a START letter to begin Round 1.`
+          ? players.length < 2
+            ? `HARD MODE (1v1) opened by ${cleanName}! Share code ${code} for Player 2 to join (or tap + Add Bot).`
+            : `HARD MODE (1v1) opened by ${cleanName}! Pick a START letter to begin Round 1.`
           : `${cleanName} opened the room. ${
               requireSentence ? 'Start with a word + sentence!' : 'Just type a word to start!'
             }`,
@@ -1032,7 +1204,7 @@
 
       if (!existingRoom) {
         return {
-          error: `Room "${code}" wasn't found. Ask the host to create a fresh room after refreshing their page.`
+          error: `Room "${code}" wasn't found. Double-check the code or ask the host to create a new room.`
         };
       }
 
@@ -1043,20 +1215,37 @@
       if (existingIdx >= 0) {
         existingRoom.players[existingIdx].name = cleanName;
         existingRoom.lastEvent = `${cleanName} reconnected to the room.`;
-      } else if (isHardMode(existingRoom) && existingRoom.players.length >= 2) {
-        const botIdx = existingRoom.players.findIndex((p) => p.isBot);
-        if (botIdx >= 0) {
-          existingRoom.players[botIdx] = {
+      } else if (isHardMode(existingRoom)) {
+        if (existingRoom.players.length < 2) {
+          existingRoom.players.push({
             id: myId,
             name: cleanName,
             isBot: false,
             eliminated: false,
             score: 0,
             strikes: 0
-          };
-          existingRoom.lastEvent = `${cleanName} joined the 1v1 Hard Mode match!`;
+          });
+          const { startPicker } = getHardModePickers(existingRoom);
+          existingRoom.lastEvent = `${cleanName} joined the 1v1 Hard Mode match! ${startPicker?.name || 'Player 1'} picks the START letter.`;
         } else {
-          return { error: 'This Hard Mode 1v1 room already has 2 human players.' };
+          const botIdx = existingRoom.players.findIndex((p) => p.isBot);
+          if (botIdx >= 0) {
+            existingRoom.players[botIdx] = {
+              id: myId,
+              name: cleanName,
+              isBot: false,
+              eliminated: false,
+              score: 0,
+              strikes: 0
+            };
+            existingRoom.hardPhase = 'pick_start';
+            existingRoom.hardStartLetter = null;
+            existingRoom.hardEndLetter = null;
+            existingRoom.turnDeadline = null;
+            existingRoom.lastEvent = `${cleanName} replaced LetterBot in 1v1 Hard Mode! Round ${existingRoom.roundNumber} begins.`;
+          } else {
+            return { error: 'This Hard Mode 1v1 room already has 2 human players.' };
+          }
         }
       } else {
         existingRoom.players.push({
@@ -1082,6 +1271,10 @@
       const room = await fetchRoomOnce(code);
       if (!room || !isHardMode(room) || room.status !== 'playing') {
         return { ok: false, error: 'Cannot pick a letter right now.' };
+      }
+
+      if (isHardModeWaitingForOpponent(room)) {
+        return { ok: false, error: 'Wait for Player 2 to join (or tap + Add Bot) before picking letters.' };
       }
 
       const letter = normalizeLetter(rawLetter);
@@ -1139,7 +1332,7 @@
         return { ok: false, error: 'Wait for your turn to submit a word.' };
       }
 
-      const check = validateMove(room, rawWord, rawSentence);
+      const check = await validateMove(room, rawWord, rawSentence);
       if (!check.valid) {
         if (check.isDuplicate) {
           triggerBoomElimination(
@@ -1260,6 +1453,7 @@
       const room = await fetchRoomOnce(code);
       if (!room) return;
       if (room.players.some((p) => p.isBot)) return;
+      if (isHardMode(room) && room.players.length >= 2) return;
 
       room.players.push({
         id: 'bot_letterpress',
@@ -1269,7 +1463,9 @@
         score: 0,
         strikes: 0
       });
-      room.lastEvent = 'LetterBot joined the table.';
+      room.lastEvent = isHardMode(room)
+        ? `LetterBot joined the 1v1 Hard Mode table! ${getHardModePickers(room).startPicker?.name || 'Player 1'} picks START letter.`
+        : 'LetterBot joined the table.';
       await persistRoom(room);
     }
 
@@ -1314,7 +1510,25 @@
         ...CATEGORIES.science.botSentences
       };
 
-      const candidateWords = getCategoryCandidatePool(room);
+      let candidateWords = getCategoryCandidatePool(room);
+      // If Classic All & full dictionary loaded, allow bot to draw from dictionary in Hard Mode when stuck
+      if (catKey === 'all' && isHardMode(room) && englishDictionarySet) {
+        const sChar = (room.hardStartLetter || '').toLowerCase();
+        const eChar = (room.hardEndLetter || '').toLowerCase();
+        const curatedMatches = candidateWords.filter(
+          (w) => !used.has(w) && w.length >= 3 && w[0] === sChar && w[w.length - 1] === eChar
+        );
+        if (curatedMatches.length === 0) {
+          const dictMatches = [];
+          for (const w of englishDictionarySet) {
+            if (w.length >= 3 && w.length <= 9 && w[0] === sChar && w[w.length - 1] === eChar && !used.has(w)) {
+              dictMatches.push(w);
+              if (dictMatches.length >= 40) break;
+            }
+          }
+          if (dictMatches.length > 0) candidateWords = dictMatches;
+        }
+      }
 
       if (isHardMode(room)) {
         const sChar = (room.hardStartLetter || '').toLowerCase();
@@ -1358,7 +1572,7 @@
     }
 
     // =========================================================================
-    // 3. UI STATE & TACTILE EDITORIAL RENDERING
+    // 4. UI STATE & LIGHTWEIGHT MOBILE-FIRST RENDERING
     // =========================================================================
     const urlParams = new URLSearchParams(window.location.search);
     const initialRoomCode = (urlParams.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
@@ -1371,11 +1585,12 @@
       gameMode: 'standard', // 'standard' | 'hard'
       requireSentence: true,
       selectedCategory: 'all',
-      selectedTimer: 30,
+      selectedTimer: 30, // Custom numeric seconds (0 = Off)
+      timerText: '30',
       targetScore: 5,
       maxStrikes: 1,
       hardCadence: 'alternate', // 'alternate' | 'fixed'
-      includeBot: false, // Default OFF so multiplayer lobbies start clean for real friends
+      includeBot: false, // Selectable ON/OFF in BOTH Standard and Hard Mode!
       room: null,
       wordInput: '',
       sentenceInput: '',
@@ -1445,8 +1660,8 @@
       const totalCount = inRoom ? ui.room.players.length : 0;
 
       return `
-        <header class="sticky top-0 z-20 bg-parchment/95 backdrop-blur border-b border-hairline">
-          <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+        <header class="sticky top-0 z-20 bg-parchment border-b border-hairline">
+          <div class="max-w-6xl mx-auto px-4 sm:px-6 h-15 sm:h-16 py-2.5 flex items-center justify-between gap-2">
             <div class="flex items-center gap-2.5 min-w-0">
               <div class="w-9 h-9 rounded-xl bg-amberSoft border-2 border-amberPress flex items-center justify-center font-display font-extrabold text-lg text-charcoal shadow-tileMini shrink-0">
                 W
@@ -1483,7 +1698,7 @@
                 : `
               <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card border border-hairline text-xs font-semibold text-charcoalMuted">
                 <span class="w-2 h-2 rounded-full ${cloudHealthy ? 'bg-emeraldPress' : 'bg-amberPress'}"></span>
-                <span>${cloudHealthy ? 'Cloud Online' : 'Connecting...'}</span>
+                <span>${cloudHealthy ? 'Dictionary + Cloud Ready' : 'Connecting...'}</span>
               </div>
             `
             }
@@ -1497,18 +1712,18 @@
       const isHardSelected = ui.gameMode === 'hard';
 
       return `
-        <main class="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-11 flex flex-col justify-center">
-          <div class="text-center mb-6 sm:mb-9">
+        <main class="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 flex flex-col justify-center">
+          <div class="text-center mb-6 sm:mb-8">
             <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amberSoft border border-amberPress/35 text-amberPress text-xs font-bold tracking-wide uppercase mb-3">
               <span>${ui.requireSentence ? 'Sentence Challenge' : 'Word-Only Speed'}</span>
               <span>•</span>
-              <span>${isHardSelected ? 'HARD MODE 1v1' : 'Multiplayer Word Chain'}</span>
+              <span>${isHardSelected ? 'HARD MODE 1v1' : 'Real English Dictionary'}</span>
             </div>
             <h1 class="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-charcoal leading-[1.1]">
               Chain the Letter. <span class="text-emeraldPress">Outlast the Table.</span>
             </h1>
-            <p class="mt-3 text-charcoalMuted text-sm sm:text-base max-w-2xl mx-auto leading-relaxed">
-              Configure your room before opening—choose <strong class="text-charcoal">Hard Mode (1v1)</strong> start &amp; end letters or standard chaining, and toggle whether players must write a sentence or just type the word.
+            <p class="mt-2.5 text-charcoalMuted text-sm sm:text-base max-w-2xl mx-auto leading-relaxed">
+              Every word is verified against an English dictionary—play <strong class="text-charcoal">Standard Chain</strong> or <strong class="text-charcoal">Hard Mode (1v1)</strong> with friends or against LetterBot.
             </p>
           </div>
 
@@ -1523,7 +1738,7 @@
                 maxlength="24"
                 ${ui.isConnectingLobby ? 'disabled' : ''}
                 value="${escapeHtml(ui.playerName)}"
-                placeholder="Enter your name (e.g., Maya)"
+                placeholder="Enter your name (e.g., Carfota)"
                 class="w-full px-4 py-3.5 rounded-2xl border border-hairline bg-parchment text-charcoal font-medium text-base disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-emeraldPress/30 focus:border-emeraldPress"
               />
             </div>
@@ -1678,45 +1893,101 @@
                   </div>
                 </div>
 
+                <!-- Custom Free-Typed Timer + Bot Selection (Works in BOTH Standard & Hard Mode) -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <div class="text-xs font-bold uppercase tracking-wider text-charcoalMuted mb-2.5">
-                      Turn Timer
+                  <div class="p-3.5 rounded-2xl bg-parchment border border-hairline">
+                    <div class="flex items-center justify-between mb-2">
+                      <label for="customTimerField" class="text-xs font-bold uppercase tracking-wider text-charcoalMuted">
+                        Turn Timer (Seconds)
+                      </label>
+                      <span id="timerPreviewLabel" class="font-mono text-xs font-bold text-emeraldPress">
+                        ${ui.selectedTimer > 0 ? `${ui.selectedTimer}s per turn` : 'Timer Off'}
+                      </span>
                     </div>
-                    <div class="grid grid-cols-4 gap-1.5">
-                      ${[
-                        { secs: 0, label: 'Off' },
-                        { secs: 30, label: '30s' },
-                        { secs: 15, label: '15s' },
-                        { secs: 10, label: '10s' }
-                      ]
-                        .map((opt) => {
-                          const active = ui.selectedTimer === opt.secs;
-                          return `
-                            <button
-                              type="button"
-                              data-action="timer"
-                              data-value="${opt.secs}"
-                              ${ui.isConnectingLobby ? 'disabled' : ''}
-                              class="press-btn py-2.5 px-2 rounded-xl border text-xs font-bold cursor-pointer ${
-                                active
-                                  ? 'bg-charcoal text-white border-charcoal'
-                                  : 'bg-parchment text-charcoal border-hairline hover:border-charcoalMuted/40'
-                              }"
-                            >
-                              ${opt.label}
-                            </button>
-                          `;
-                        })
-                        .join('')}
+                    <div class="flex items-center gap-2">
+                      <input
+                        id="customTimerField"
+                        type="number"
+                        min="0"
+                        max="600"
+                        inputmode="numeric"
+                        ${ui.isConnectingLobby ? 'disabled' : ''}
+                        value="${escapeHtml(ui.timerText)}"
+                        placeholder="e.g. 25 (0 = Off)"
+                        class="w-24 px-3 py-2 rounded-xl border border-hairline bg-card text-charcoal font-mono text-sm font-bold text-center focus:outline-none focus:ring-2 focus:ring-emeraldPress/30 focus:border-emeraldPress"
+                      />
+                      <div class="grid grid-cols-4 gap-1 flex-1">
+                        ${[
+                          { secs: 0, label: 'Off' },
+                          { secs: 15, label: '15s' },
+                          { secs: 30, label: '30s' },
+                          { secs: 60, label: '60s' }
+                        ]
+                          .map((opt) => {
+                            const active = ui.selectedTimer === opt.secs;
+                            return `
+                              <button
+                                type="button"
+                                data-action="timer"
+                                data-value="${opt.secs}"
+                                ${ui.isConnectingLobby ? 'disabled' : ''}
+                                class="press-btn py-2 px-1 rounded-xl border text-[11px] font-bold cursor-pointer ${
+                                  active
+                                    ? 'bg-charcoal text-white border-charcoal'
+                                    : 'bg-card text-charcoal border-hairline hover:border-charcoalMuted/40'
+                                }"
+                              >
+                                ${opt.label}
+                              </button>
+                            `;
+                          })
+                          .join('')}
+                      </div>
                     </div>
+                    <p class="text-[11px] text-charcoalMuted mt-1.5">
+                      Type any number (3–600s) or 0 to turn the clock off.
+                    </p>
                   </div>
 
-                  ${
-                    isHardSelected
-                      ? `
+                  <div class="p-3.5 rounded-2xl bg-parchment border border-hairline flex flex-col justify-between">
                     <div>
-                      <div class="text-xs font-bold uppercase tracking-wider text-charcoalMuted mb-2.5">
+                      <div class="text-xs font-bold uppercase tracking-wider text-charcoalMuted mb-2">
+                        Opponent / Bot Partner
+                      </div>
+                      <button
+                        type="button"
+                        data-action="toggle-bot"
+                        ${ui.isConnectingLobby ? 'disabled' : ''}
+                        class="press-btn w-full py-2.5 px-4 rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-between cursor-pointer ${
+                          ui.includeBot
+                            ? 'bg-amberSoft border-amberPress text-charcoal'
+                            : 'bg-card border-hairline text-charcoalMuted'
+                        }"
+                      >
+                        <span>${isHardSelected ? '1v1 vs LetterBot' : 'Include LetterBot'}</span>
+                        <span class="font-mono uppercase text-xs px-2 py-0.5 rounded ${
+                          ui.includeBot ? 'bg-amberPress text-white' : 'bg-parchment text-charcoalMuted'
+                        }">${ui.includeBot ? 'ON' : 'OFF (Friend)'}</span>
+                      </button>
+                    </div>
+                    <p class="text-[11px] text-charcoalMuted mt-2">
+                      ${
+                        ui.includeBot
+                          ? 'LetterBot will join right away.'
+                          : isHardSelected
+                          ? 'Bot is OFF—room will wait for your friend to join with the room code!'
+                          : 'Bot is OFF—play cleanly with real friends (you can still +Add Bot later).'
+                      }
+                    </p>
+                  </div>
+                </div>
+
+                ${
+                  isHardSelected
+                    ? `
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="p-4 rounded-2xl bg-crimsonSoft/50 border border-crimsonPress/25">
+                      <div class="text-xs font-bold uppercase tracking-wider text-charcoal mb-2">
                         Win Goal / Boom Limit
                       </div>
                       <div class="grid grid-cols-3 gap-2">
@@ -1737,7 +2008,7 @@
                                 class="press-btn py-2.5 px-2 rounded-xl border text-xs font-bold cursor-pointer ${
                                   active
                                     ? 'bg-crimsonPress text-white border-crimsonPress'
-                                    : 'bg-parchment text-charcoal border-hairline hover:border-charcoalMuted/40'
+                                    : 'bg-card text-charcoal border-hairline hover:border-charcoalMuted/40'
                                 }"
                               >
                                 ${opt.label}
@@ -1747,73 +2018,39 @@
                           .join('')}
                       </div>
                     </div>
-                  `
-                      : `
-                    <div>
-                      <div class="text-xs font-bold uppercase tracking-wider text-charcoalMuted mb-2.5">
-                        Practice Partner
-                      </div>
-                      <button
-                        type="button"
-                        data-action="toggle-bot"
-                        ${ui.isConnectingLobby ? 'disabled' : ''}
-                        class="press-btn w-full py-2.5 px-4 rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-between cursor-pointer ${
-                          ui.includeBot
-                            ? 'bg-amberSoft border-amberPress text-charcoal'
-                            : 'bg-parchment border-hairline text-charcoalMuted'
-                        }"
-                      >
-                        <span>Include LetterBot</span>
-                        <span class="font-mono uppercase text-xs">${ui.includeBot ? 'ON' : 'OFF'}</span>
-                      </button>
-                    </div>
-                  `
-                  }
-                </div>
 
-                ${
-                  isHardSelected
-                    ? `
-                  <div class="p-4 rounded-2xl bg-amberSoft/70 border border-amberPress/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div>
+                    <div class="p-4 rounded-2xl bg-amberSoft/70 border border-amberPress/35 flex flex-col justify-between gap-2">
                       <div class="text-xs font-bold uppercase tracking-wider text-charcoal">
-                        Hard Mode Letter Picker Rotation
+                        Letter Picker Rotation
                       </div>
-                      <p class="text-xs text-charcoalMuted mt-0.5">
-                        ${
-                          ui.hardCadence === 'alternate'
-                            ? 'Alternates each round: P1 picks START & P2 picks END, then swaps next round.'
-                            : 'Fixed roles every round: P1 always picks START letter, P2 always picks END letter.'
-                        }
-                      </p>
-                    </div>
-                    <div class="grid grid-cols-2 gap-2 shrink-0">
-                      <button
-                        type="button"
-                        data-action="hard-cadence"
-                        data-value="alternate"
-                        ${ui.isConnectingLobby ? 'disabled' : ''}
-                        class="press-btn px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
-                          ui.hardCadence === 'alternate'
-                            ? 'bg-charcoal text-white border-charcoal'
-                            : 'bg-card text-charcoal border-hairline'
-                        }"
-                      >
-                        Alternate
-                      </button>
-                      <button
-                        type="button"
-                        data-action="hard-cadence"
-                        data-value="fixed"
-                        ${ui.isConnectingLobby ? 'disabled' : ''}
-                        class="press-btn px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
-                          ui.hardCadence === 'fixed'
-                            ? 'bg-charcoal text-white border-charcoal'
-                            : 'bg-card text-charcoal border-hairline'
-                        }"
-                      >
-                        Fixed P1 / P2
-                      </button>
+                      <div class="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          data-action="hard-cadence"
+                          data-value="alternate"
+                          ${ui.isConnectingLobby ? 'disabled' : ''}
+                          class="press-btn px-3 py-2.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                            ui.hardCadence === 'alternate'
+                              ? 'bg-charcoal text-white border-charcoal'
+                              : 'bg-card text-charcoal border-hairline'
+                          }"
+                        >
+                          Alternate
+                        </button>
+                        <button
+                          type="button"
+                          data-action="hard-cadence"
+                          data-value="fixed"
+                          ${ui.isConnectingLobby ? 'disabled' : ''}
+                          class="press-btn px-3 py-2.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                            ui.hardCadence === 'fixed'
+                              ? 'bg-charcoal text-white border-charcoal'
+                              : 'bg-card text-charcoal border-hairline'
+                          }"
+                        >
+                          Fixed P1 / P2
+                        </button>
+                      </div>
                     </div>
                   </div>
                 `
@@ -1832,7 +2069,7 @@
                     ui.isConnectingLobby
                       ? 'Creating Cloud Room...'
                       : isHardSelected
-                      ? 'Open HARD MODE (1v1) Room'
+                      ? `Open HARD MODE (1v1 ${ui.includeBot ? 'vs Bot' : 'vs Friend'})`
                       : 'Create Room & Start Chain'
                   }
                 </button>
@@ -1882,28 +2119,39 @@
                 : ''
             }
           </div>
-
-          <div class="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs sm:text-sm">
-            <div class="bg-card/90 border border-hairline rounded-2xl p-4">
-              <div class="font-mono font-bold text-amberPress text-xs uppercase mb-1">01 • Chain or Bookends</div>
-              <p class="text-charcoalMuted leading-relaxed">
-                Standard chains match the last letter; <strong class="text-charcoal">Hard Mode 1v1</strong> matches START + END letters.
-              </p>
-            </div>
-            <div class="bg-card/90 border border-hairline rounded-2xl p-4">
-              <div class="font-mono font-bold text-emeraldPress text-xs uppercase mb-1">02 • Sentence or Word-Only</div>
-              <p class="text-charcoalMuted leading-relaxed">
-                Toggle <strong class="text-charcoal">Just Type Word</strong> before creating a room to skip sentences completely.
-              </p>
-            </div>
-            <div class="bg-card/90 border border-hairline rounded-2xl p-4">
-              <div class="font-mono font-bold text-crimsonPress text-xs uppercase mb-1">03 • Don't Know = BOOM</div>
-              <p class="text-charcoalMuted leading-relaxed">
-                Stuck, out of time, or repeated a word? You go <strong class="text-charcoal">BOOM</strong> and lose the round!
-              </p>
-            </div>
-          </div>
         </main>
+      `;
+    }
+
+    function renderHardModeWaitingCard(room) {
+      return `
+        <div class="bg-card border-2 border-dashed border-amberPress/60 rounded-3xl p-6 sm:p-8 text-center shadow-press animate-tile">
+          <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amberSoft text-amberPress text-xs font-mono font-bold uppercase mb-3">
+            Waiting for Challenger (1/2 Players)
+          </div>
+          <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-charcoal">
+            Share Code <span class="font-mono text-amberPress tracking-wider">${escapeHtml(room.code)}</span>
+          </h2>
+          <p class="text-xs sm:text-sm text-charcoalMuted mt-2 max-w-md mx-auto leading-relaxed">
+            Your friend can enter <strong class="text-charcoal font-mono">${escapeHtml(room.code)}</strong> on mobile or PC to start the 1v1 Hard Mode battle—or you can add LetterBot right now.
+          </p>
+          <div class="mt-5 flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              data-action="copy-invite"
+              class="press-btn px-5 py-3 rounded-2xl bg-emeraldPress text-white text-xs sm:text-sm font-bold shadow-tileEmerald cursor-pointer"
+            >
+              ${ui.copiedInvite ? '✓ Invite Link Copied!' : 'Copy Invite Link'}
+            </button>
+            <button
+              type="button"
+              data-action="add-bot"
+              class="press-btn px-5 py-3 rounded-2xl bg-amberSoft border border-amberPress/50 text-charcoal text-xs sm:text-sm font-bold cursor-pointer"
+            >
+              + Play vs LetterBot Instead
+            </button>
+          </div>
+        </div>
       `;
     }
 
@@ -1914,7 +2162,7 @@
       const currentStart = room.hardStartLetter || '—';
 
       return `
-        <div class="bg-card border-2 ${isStart ? 'border-amberPress' : 'border-emeraldPress'} rounded-3xl p-5 sm:p-6 shadow-press animate-tile">
+        <div class="bg-card border-2 ${isStart ? 'border-amberPress' : 'border-emeraldPress'} rounded-3xl p-5 sm:p-6 shadow-press">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
             <span class="px-3 py-1 rounded-full text-xs font-mono font-bold uppercase ${
               isStart ? 'bg-amberSoft text-amberPress border border-amberPress/30' : 'bg-emeraldSoft text-emeraldPress border border-emeraldPress/30'
@@ -1938,7 +2186,7 @@
           <p class="text-xs sm:text-sm text-charcoalMuted mt-1">
             ${
               isMyPick
-                ? `Tap any letter below—your opponent will need a word ${
+                ? `Tap any letter below—players will need a real English word ${
                     isStart ? 'starting' : 'ending'
                   } with it.`
                 : `${escapeHtml(pickerPlayer?.name || 'Opponent')} is choosing the ${label.toLowerCase()} letter for Round ${room.roundNumber}.`
@@ -1953,7 +2201,7 @@
                 data-action="pick-letter"
                 data-letter="${ch}"
                 ${!isMyPick ? 'disabled' : ''}
-                class="press-btn h-11 sm:h-12 rounded-xl font-display font-extrabold text-base sm:text-lg border transition ${
+                class="press-btn h-11 sm:h-12 rounded-xl font-display font-extrabold text-base sm:text-lg border ${
                   isMyPick
                     ? 'bg-parchment hover:bg-amberSoft border-hairline hover:border-amberPress text-charcoal cursor-pointer shadow-tileMini'
                     : 'bg-parchment/60 border-hairline text-charcoalMuted/50 cursor-not-allowed'
@@ -1973,11 +2221,13 @@
       if (!room) return renderLobby();
 
       const hard = isHardMode(room);
+      const waitingHardOpponent = isHardModeWaitingForOpponent(room);
       const needSentence = requiresSentence(room);
       const myId = getClientId();
       const currentPlayer = hard ? getHardModeActiveTurnPlayer(room) : room.players[room.turnIndex] || null;
       const isMyTurn =
         room.status === 'playing' &&
+        !waitingHardOpponent &&
         (!hard || room.hardPhase === 'word_battle') &&
         currentPlayer &&
         currentPlayer.id === myId &&
@@ -1986,6 +2236,7 @@
       const cat = CATEGORIES[room.category] || CATEGORIES.all;
       const lastEntry = room.usedWords.length > 0 ? room.usedWords[room.usedWords.length - 1] : null;
       const hasBot = room.players.some((p) => p.isBot);
+      const canAddBot = !hasBot && (!hard || room.players.length < 2);
       const winner = room.winnerId ? room.players.find((p) => p.id === room.winnerId) : null;
 
       const liveWord = sanitizeWordInput(ui.wordInput);
@@ -1994,6 +2245,10 @@
       const startsCorrectly = !sReq || (liveWord.length > 0 && liveWord[0] === sReq);
       const endsCorrectly = !eReq || (liveWord.length > 0 && liveWord[liveWord.length - 1] === eReq);
       const isDuplicateLive = liveWord.length > 0 && room.usedWords.some((u) => u.word === liveWord);
+      const isInvalidDictLive =
+        room.category === 'all' &&
+        liveWord.length >= (hard ? 3 : 2) &&
+        Boolean(englishDictionarySet && !englishDictionarySet.has(liveWord) && looksLikeGibberishOffline(liveWord));
       const hasWordInSentence = !needSentence || (liveWord.length >= 2 && sentenceIncludesWord(liveWord, ui.sentenceInput));
 
       const timerLow = room.turnSeconds > 0 && typeof ui.secondsLeft === 'number' && ui.secondsLeft <= 6;
@@ -2022,7 +2277,7 @@
                 ${hard ? `HARD MODE 1v1 • Goal ${room.targetScore}` : escapeHtml(cat.label)}
               </span>
               <span class="px-2.5 py-1.5 rounded-xl bg-parchment border border-hairline font-mono text-[11px] font-bold text-charcoalMuted">
-                ${needSentence ? 'Sentence ON' : 'Word Only'}
+                ${needSentence ? 'Sentence ON' : 'Word Only'}${room.turnSeconds > 0 ? ` • ${room.turnSeconds}s` : ''}
               </span>
             </div>
 
@@ -2035,7 +2290,7 @@
                 ${ui.copiedInvite ? '✓ Invite Link Copied' : 'Share Invite Link'}
               </button>
               ${
-                !hasBot && !hard
+                canAddBot
                   ? `
                 <button
                   type="button"
@@ -2070,7 +2325,7 @@
               : ''
           }
 
-          <div class="bg-parchmentDeep/80 border border-hairline rounded-2xl px-4 py-3 text-xs sm:text-sm text-charcoal flex items-center gap-2.5">
+          <div class="bg-parchmentDeep border border-hairline rounded-2xl px-4 py-3 text-xs sm:text-sm text-charcoal flex items-center gap-2.5">
             <span class="w-2.5 h-2.5 rounded-full ${hard ? 'bg-crimsonPress' : 'bg-amberPress'} shrink-0"></span>
             <span class="font-medium">${escapeHtml(room.lastEvent || '')}</span>
           </div>
@@ -2101,6 +2356,8 @@
                   </div>
                 </div>
               `
+                  : waitingHardOpponent
+                  ? renderHardModeWaitingCard(room)
                   : hard && room.hardPhase !== 'word_battle'
                   ? renderHardModeLetterPicker(room, room.hardPhase, activePicker, myId)
                   : `
@@ -2184,7 +2441,7 @@
                   <div>
                     <div class="flex items-center justify-between gap-2 mb-2">
                       <label for="chainWordField" class="text-xs font-bold uppercase tracking-wider text-charcoal">
-                        ${needSentence ? '1. Chained Word' : 'Type Your Word'}
+                        ${needSentence ? '1. Chained English Word' : 'Type Your English Word'}
                       </label>
                       ${
                         liveWord
@@ -2194,13 +2451,15 @@
                             ? `<span id="wordHintBadge" class="text-xs font-bold text-amberPress">Must start with "${escapeHtml(sReq.toUpperCase())}"</span>`
                             : hard && !endsCorrectly
                             ? `<span id="wordHintBadge" class="text-xs font-bold text-emeraldPress">Must end with "${escapeHtml(eReq.toUpperCase())}"</span>`
-                            : `<span id="wordHintBadge" class="text-xs font-bold text-emeraldPress">Valid pattern ✓</span>`
+                            : isInvalidDictLive
+                            ? `<span id="wordHintBadge" class="text-xs font-bold text-crimsonPress">Not in English dictionary!</span>`
+                            : `<span id="wordHintBadge" class="text-xs font-bold text-emeraldPress">Pattern valid ✓</span>`
                           : `<span id="wordHintBadge" class="text-xs text-charcoalMuted">${
                               hard
                                 ? `${escapeHtml(room.hardStartLetter || '?')} _ _ ${escapeHtml(room.hardEndLetter || '?')}`
                                 : room.requiredLetter
                                 ? `Starts with ${escapeHtml(room.requiredLetter.toUpperCase())}`
-                                : 'Any letter'
+                                : 'Real English word'
                             }</span>`
                       }
                     </div>
@@ -2209,17 +2468,18 @@
                       type="text"
                       autocomplete="off"
                       autocapitalize="none"
+                      spellcheck="true"
                       ${!isMyTurn || ui.isSubmitting ? 'disabled' : ''}
                       value="${escapeHtml(ui.wordInput)}"
                       placeholder="${
                         hard
-                          ? `Word starting with ${room.hardStartLetter || '?'} & ending with ${room.hardEndLetter || '?'}...`
+                          ? `English word starting ${room.hardStartLetter || '?'} & ending ${room.hardEndLetter || '?'}...`
                           : room.requiredLetter
-                          ? `Type a word starting with ${room.requiredLetter.toUpperCase()}...`
-                          : 'Type your opening word...'
+                          ? `Type an English word starting with ${room.requiredLetter.toUpperCase()}...`
+                          : 'Type your opening English word...'
                       }"
                       class="w-full px-4 py-3.5 rounded-2xl border text-base sm:text-lg font-bold bg-parchment text-charcoal disabled:opacity-60 focus:outline-none focus:ring-2 ${
-                        isDuplicateLive
+                        isDuplicateLive || isInvalidDictLive
                           ? 'border-crimsonPress focus:ring-crimsonPress/25'
                           : 'border-hairline focus:ring-emeraldPress/25 focus:border-emeraldPress'
                       }"
@@ -2286,7 +2546,7 @@
                     >
                       ${
                         ui.isSubmitting
-                          ? 'Submitting...'
+                          ? 'Checking Dictionary...'
                           : isMyTurn
                           ? needSentence
                             ? 'Submit Word & Sentence'
@@ -2334,19 +2594,20 @@
                   <div class="rounded-2xl bg-parchment border border-dashed border-hairline p-7 text-center text-sm text-charcoalMuted">
                     No words played yet. ${
                       hard
-                        ? 'Pick START & END letters to launch the 1v1 showdown.'
-                        : 'Play the first word to start the chain.'
+                        ? 'Once 2 players are in, pick START & END letters to begin.'
+                        : 'Play the first real English word to start the chain.'
                     }
                   </div>
                 `
                     : `
-                  <div class="chain-scroll max-h-[380px] overflow-y-auto space-y-3 pr-1">
+                  <div class="chain-scroll max-h-[360px] overflow-y-auto space-y-2.5 pr-1">
                     ${[...room.usedWords]
                       .reverse()
+                      .slice(0, 60)
                       .map((item, idxFromTop) => {
                         const stepNum = room.usedWords.length - idxFromTop;
                         return `
-                          <article class="p-3.5 rounded-2xl bg-parchment border border-hairline animate-tile">
+                          <article class="p-3.5 rounded-2xl bg-parchment border border-hairline">
                             <div class="flex items-center justify-between gap-2 mb-1">
                               <div class="flex items-center gap-2 min-w-0">
                                 <span class="font-mono text-[11px] font-bold text-charcoalMuted">#${stepNum}</span>
@@ -2392,6 +2653,7 @@
                     .map((p, idx) => {
                       const activeTurn =
                         room.status === 'playing' &&
+                        !waitingHardOpponent &&
                         !p.eliminated &&
                         (hard
                           ? room.hardPhase === 'word_battle' && currentPlayer && currentPlayer.id === p.id
@@ -2479,18 +2741,27 @@
       const room = ui.room;
       if (!room) return;
       const hard = isHardMode(room);
+      const minLen = hard ? 3 : 2;
       const liveWord = sanitizeWordInput(ui.wordInput);
       const sReq = hard ? (room.hardStartLetter || '').toLowerCase() : (room.requiredLetter || '').toLowerCase();
       const eReq = hard ? (room.hardEndLetter || '').toLowerCase() : '';
       const isDuplicateLive = liveWord.length > 0 && room.usedWords.some((u) => u.word === liveWord);
+      const notInDictLive =
+        room.category === 'all' &&
+        liveWord.length >= minLen &&
+        Boolean(
+          (englishDictionarySet && !englishDictionarySet.has(liveWord)) ||
+            looksLikeGibberishOffline(liveWord)
+        );
 
       const wordField = document.getElementById('chainWordField');
       if (wordField) {
-        wordField.classList.toggle('border-crimsonPress', isDuplicateLive);
-        wordField.classList.toggle('focus:ring-crimsonPress/25', isDuplicateLive);
-        wordField.classList.toggle('border-hairline', !isDuplicateLive);
-        wordField.classList.toggle('focus:ring-emeraldPress/25', !isDuplicateLive);
-        wordField.classList.toggle('focus:border-emeraldPress', !isDuplicateLive);
+        const warnBorder = isDuplicateLive || notInDictLive;
+        wordField.classList.toggle('border-crimsonPress', warnBorder);
+        wordField.classList.toggle('focus:ring-crimsonPress/25', warnBorder);
+        wordField.classList.toggle('border-hairline', !warnBorder);
+        wordField.classList.toggle('focus:ring-emeraldPress/25', !warnBorder);
+        wordField.classList.toggle('focus:border-emeraldPress', !warnBorder);
       }
 
       const wordBadge = document.getElementById('wordHintBadge');
@@ -2501,7 +2772,7 @@
             ? `${room.hardStartLetter || '?'} _ _ ${room.hardEndLetter || '?'}`
             : room.requiredLetter
             ? `Starts with ${room.requiredLetter.toUpperCase()}`
-            : 'Any letter';
+            : 'Real English word';
         } else if (isDuplicateLive) {
           wordBadge.className = 'text-xs font-bold text-crimsonPress';
           wordBadge.textContent = 'Already used (BOOM risk)!';
@@ -2511,9 +2782,15 @@
         } else if (hard && eReq && liveWord[liveWord.length - 1] !== eReq) {
           wordBadge.className = 'text-xs font-bold text-emeraldPress';
           wordBadge.textContent = `Must end with "${eReq.toUpperCase()}"`;
+        } else if (liveWord.length < minLen) {
+          wordBadge.className = 'text-xs font-bold text-charcoalMuted';
+          wordBadge.textContent = `At least ${minLen} letters`;
+        } else if (notInDictLive) {
+          wordBadge.className = 'text-xs font-bold text-crimsonPress';
+          wordBadge.textContent = 'Not in dictionary (will check on submit)';
         } else {
           wordBadge.className = 'text-xs font-bold text-emeraldPress';
-          wordBadge.textContent = 'Valid pattern ✓';
+          wordBadge.textContent = englishDictionarySet ? 'Valid English word ✓' : 'Pattern valid ✓';
         }
       }
 
@@ -2592,7 +2869,7 @@
     }
 
     // =========================================================================
-    // 4. EVENT HANDLERS & REAL-TIME TURN / BOT LOOP
+    // 5. EVENT HANDLERS & REAL-TIME TURN / BOT LOOP
     // =========================================================================
     document.addEventListener('input', (e) => {
       const el = e.target;
@@ -2604,6 +2881,28 @@
       } else if (el.id === 'joinCodeField') {
         ui.joinCode = el.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
         el.value = ui.joinCode;
+      } else if (el.id === 'customTimerField') {
+        // Update free-typed timer in-place without destroying input focus on mobile!
+        ui.timerText = el.value;
+        const rawNum = Number(el.value);
+        ui.selectedTimer = !el.value || isNaN(rawNum) || rawNum <= 0 ? 0 : Math.min(Math.floor(rawNum), 600);
+        const preview = document.getElementById('timerPreviewLabel');
+        if (preview) {
+          preview.textContent =
+            ui.selectedTimer > 0
+              ? `${ sanitizeTimerSeconds(ui.selectedTimer) }s per turn`
+              : 'Timer Off';
+        }
+        // Highlight matching preset pill if any
+        document.querySelectorAll('[data-action="timer"]').forEach((btn) => {
+          const v = Number(btn.getAttribute('data-value'));
+          const active = v === ui.selectedTimer;
+          btn.className = `press-btn py-2 px-1 rounded-xl border text-[11px] font-bold cursor-pointer ${
+            active
+              ? 'bg-charcoal text-white border-charcoal'
+              : 'bg-card text-charcoal border-hairline hover:border-charcoalMuted/40'
+          }`;
+        });
       } else if (el.id === 'chainWordField') {
         ui.wordInput = el.value;
         if (ui.banner) {
@@ -2691,7 +2990,9 @@
         ui.selectedCategory = trigger.getAttribute('data-value') || 'all';
         render();
       } else if (action === 'timer') {
-        ui.selectedTimer = Number(trigger.getAttribute('data-value') || 0);
+        const secs = Number(trigger.getAttribute('data-value') || 0);
+        ui.selectedTimer = secs;
+        ui.timerText = String(secs);
         render();
       } else if (action === 'toggle-bot') {
         ui.includeBot = !ui.includeBot;
@@ -2712,7 +3013,7 @@
             gameMode: ui.gameMode,
             requireSentence: ui.requireSentence,
             category: ui.selectedCategory,
-            turnSeconds: ui.selectedTimer,
+            turnSeconds: sanitizeTimerSeconds(ui.selectedTimer),
             targetScore: ui.targetScore,
             maxStrikes: ui.maxStrikes,
             hardCadence: ui.hardCadence,
@@ -2809,7 +3110,8 @@
       const room = ui.room;
       const myId = getClientId();
       const hard = isHardMode(room);
-      const clockActivePhase = !hard || room.hardPhase === 'word_battle';
+      const waitingHard = isHardModeWaitingForOpponent(room);
+      const clockActivePhase = !waitingHard && (!hard || room.hardPhase === 'word_battle');
 
       // 1. Update turn countdown in-place without rebuilding #app
       if (
@@ -2833,7 +3135,9 @@
           timeoutBusy = true;
           try {
             const latest = (await fetchRoomOnce(room.code)) || room;
-            const latestClockPhase = !isHardMode(latest) || latest.hardPhase === 'word_battle';
+            const latestClockPhase =
+              !isHardModeWaitingForOpponent(latest) &&
+              (!isHardMode(latest) || latest.hardPhase === 'word_battle');
             if (
               latest.status === 'playing' &&
               latestClockPhase &&
@@ -2858,8 +3162,8 @@
         ui.secondsLeft = null;
       }
 
-      // 2. Host-driven Bot orchestration
-      if (room.status === 'playing' && !botBusy && room.hostId === myId) {
+      // 2. Host-driven Bot orchestration (only runs when a Bot is actually in the room)
+      if (room.status === 'playing' && !waitingHard && !botBusy && room.hostId === myId) {
         if (hard && room.hardPhase !== 'word_battle') {
           const { startPicker, endPicker } = getHardModePickers(room);
           const picker = room.hardPhase === 'pick_start' ? startPicker : endPicker;
@@ -2874,7 +3178,7 @@
               } finally {
                 botBusy = false;
               }
-            }, 900);
+            }, 850);
           }
           return;
         }
@@ -2912,13 +3216,18 @@
             } finally {
               botBusy = false;
             }
-          }, 1100);
+          }, 1050);
         }
       }
     }, 500);
 
     // Boot
     (async function boot() {
+      render();
+      // Start loading cloud status & 275k English dictionary in background immediately
+      preloadEnglishDictionary().then(() => {
+        if (ui.view === 'room') updateComposerHintsInPlace();
+      });
       await initMultiplayerBackend();
       render();
     })();
