@@ -1,0 +1,1888 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Word Chain — Letterpress &amp; Sentence Challenge</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,800&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Fraunces', 'Georgia', 'serif'],
+            sans: ['Plus Jakarta Sans', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            parchment: '#FBF8F1',
+            parchmentDeep: '#F3ECE0',
+            card: '#FFFFFF',
+            charcoal: '#18181B',
+            charcoalMuted: '#57534E',
+            hairline: '#E4DDD0',
+            emeraldPress: '#0F6E56',
+            emeraldSoft: '#ECFDF5',
+            amberPress: '#D97706',
+            amberSoft: '#FFFBEB',
+            crimsonPress: '#DC2626',
+            crimsonSoft: '#FEF2F2',
+          },
+          boxShadow: {
+            press: '0 4px 0 #DDD3C2, 0 12px 28px -8px rgba(24, 24, 27, 0.08)',
+            pressSm: '0 2px 0 #DDD3C2',
+            tileHero: '0 5px 0 #B45309, 0 12px 22px -6px rgba(217, 119, 6, 0.28)',
+            tileEmerald: '0 4px 0 #064E3B, 0 10px 18px -6px rgba(15, 110, 86, 0.24)',
+            tileMini: '0 2px 0 #D6CBB8',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root {
+      color-scheme: light;
+    }
+
+    body {
+      background-color: #FBF8F1;
+      color: #18181B;
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      background-image:
+        radial-gradient(circle at 12% 8%, rgba(217, 119, 6, 0.06), transparent 36%),
+        radial-gradient(circle at 88% 14%, rgba(15, 110, 86, 0.06), transparent 38%),
+        radial-gradient(#E2D8C7 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 22px 22px;
+      overflow-x: hidden;
+    }
+
+    .press-btn {
+      transition: transform 130ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 130ms ease, background-color 150ms ease, border-color 150ms ease;
+    }
+
+    .press-btn:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 #CFC4B2;
+    }
+
+    @keyframes tileDrop {
+      0% {
+        opacity: 0;
+        transform: translateY(-8px) scale(0.96);
+      }
+      70% {
+        opacity: 1;
+        transform: translateY(1px) scale(1.01);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .animate-tile {
+      animation: tileDrop 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .chain-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .chain-scroll::-webkit-scrollbar-track {
+      background: #F3ECE0;
+      border-radius: 9999px;
+    }
+
+    .chain-scroll::-webkit-scrollbar-thumb {
+      background: #CFC3AF;
+      border-radius: 9999px;
+    }
+
+    .chain-scroll::-webkit-scrollbar-thumb:hover {
+      background: #B8AA93;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-amberSoft selection:text-charcoal">
+  <div id="app" class="min-h-screen flex flex-col"></div>
+
+  <!-- Firebase SDKs for real-time multiplayer room synchronization -->
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+    import { getAuth, signInAnonymously, signInWithCustomToken } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+    import { getFirestore, doc, setDoc, getDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+    // =========================================================================
+    // 1. REAL-TIME MULTIPLAYER SYNC ENGINE (FIRESTORE + LOCAL FALLBACK)
+    // =========================================================================
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'word-chain-letterpress';
+    const STORAGE_PREFIX = 'wordchain_room_v2_';
+    const BROADCAST_NAME = 'wordchain_live_v2';
+
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let firestoreReady = false;
+    let activeUnsubscribe = null;
+
+    const broadcast = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(BROADCAST_NAME) : null;
+
+    function getClientId() {
+      if (currentUser && currentUser.uid) {
+        return currentUser.uid;
+      }
+      let id = sessionStorage.getItem('wordchain_guest_id');
+      if (!id) {
+        id = 'player_' + Math.random().toString(36).slice(2, 10);
+        sessionStorage.setItem('wordchain_guest_id', id);
+      }
+      return id;
+    }
+
+    async function initMultiplayerBackend() {
+      try {
+        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+          const parsedConfig = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+          if (parsedConfig && parsedConfig.apiKey) {
+            const app = initializeApp(parsedConfig);
+            auth = getAuth(app);
+            db = getFirestore(app);
+
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+              await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+              await signInAnonymously(auth);
+            }
+            currentUser = auth.currentUser;
+            firestoreReady = Boolean(currentUser);
+          }
+        }
+      } catch (err) {
+        console.warn('Multiplayer sync running in local room mode:', err);
+        firestoreReady = false;
+      }
+    }
+
+    function getRoomDocRef(code) {
+      if (!db || !firestoreReady || !code) return null;
+      return doc(db, 'artifacts', appId, 'public', 'data', 'wordchain_rooms', code.toUpperCase());
+    }
+
+    function writeLocalRoom(room) {
+      if (!room || !room.code) return;
+      try {
+        room.updatedAt = Date.now();
+        localStorage.setItem(STORAGE_PREFIX + room.code, JSON.stringify(room));
+        if (broadcast) {
+          broadcast.postMessage({ type: 'ROOM_SYNC', code: room.code, room });
+        }
+      } catch (err) {
+        console.error('Error saving local room backup:', err);
+      }
+    }
+
+    function readLocalRoom(code) {
+      if (!code) return null;
+      try {
+        const raw = localStorage.getItem(STORAGE_PREFIX + code.toUpperCase());
+        return raw ? JSON.parse(raw) : null;
+      } catch (err) {
+        console.error('Error reading local room backup:', err);
+        return null;
+      }
+    }
+
+    async function persistRoom(room) {
+      if (!room || !room.code) return;
+      room.updatedAt = Date.now();
+      writeLocalRoom(room);
+
+      const ref = getRoomDocRef(room.code);
+      if (ref && currentUser) {
+        try {
+          await setDoc(ref, room);
+        } catch (err) {
+          console.error('Cloud room update error:', err);
+        }
+      }
+    }
+
+    async function fetchRoomOnce(code) {
+      const cleanCode = (code || '').trim().toUpperCase();
+      if (!cleanCode) return null;
+
+      const ref = getRoomDocRef(cleanCode);
+      if (ref && currentUser) {
+        try {
+          const snap = await getDoc(ref);
+          if (snap.exists()) {
+            const data = snap.data();
+            writeLocalRoom(data);
+            return data;
+          }
+        } catch (err) {
+          console.error('Error fetching room from cloud:', err);
+        }
+      }
+
+      return readLocalRoom(cleanCode);
+    }
+
+    function subscribeToRoom(code, onRoomUpdate) {
+      if (activeUnsubscribe) {
+        activeUnsubscribe();
+        activeUnsubscribe = null;
+      }
+
+      const cleanCode = (code || '').trim().toUpperCase();
+      const ref = getRoomDocRef(cleanCode);
+
+      if (ref && currentUser) {
+        const unsubFirestore = onSnapshot(
+          ref,
+          (snap) => {
+            if (snap.exists()) {
+              const data = snap.data();
+              writeLocalRoom(data);
+              onRoomUpdate(data);
+            }
+          },
+          (err) => {
+            console.error('Live room subscription error:', err);
+          }
+        );
+
+        const onStorage = (e) => {
+          if (e.key === STORAGE_PREFIX + cleanCode && e.newValue) {
+            try {
+              onRoomUpdate(JSON.parse(e.newValue));
+            } catch (_) {}
+          }
+        };
+        const onChannel = (e) => {
+          if (e.data && e.data.type === 'ROOM_SYNC' && e.data.code === cleanCode && e.data.room) {
+            onRoomUpdate(e.data.room);
+          }
+        };
+
+        window.addEventListener('storage', onStorage);
+        if (broadcast) broadcast.addEventListener('message', onChannel);
+
+        activeUnsubscribe = () => {
+          unsubFirestore();
+          window.removeEventListener('storage', onStorage);
+          if (broadcast) broadcast.removeEventListener('message', onChannel);
+        };
+        return;
+      }
+
+      // Fallback cross-tab sync when cloud config isn't active
+      const onStorage = (e) => {
+        if (e.key === STORAGE_PREFIX + cleanCode && e.newValue) {
+          try {
+            onRoomUpdate(JSON.parse(e.newValue));
+          } catch (_) {}
+        }
+      };
+      const onChannel = (e) => {
+        if (e.data && e.data.type === 'ROOM_SYNC' && e.data.code === cleanCode && e.data.room) {
+          onRoomUpdate(e.data.room);
+        }
+      };
+
+      window.addEventListener('storage', onStorage);
+      if (broadcast) broadcast.addEventListener('message', onChannel);
+
+      activeUnsubscribe = () => {
+        window.removeEventListener('storage', onStorage);
+        if (broadcast) broadcast.removeEventListener('message', onChannel);
+      };
+    }
+
+    // =========================================================================
+    // 2. CATEGORIES, WORD VALIDATION & SENTENCE CHALLENGE RULES
+    // =========================================================================
+    const CATEGORIES = {
+      all: {
+        label: 'Classic All',
+        tag: 'Any Word',
+        hint: 'Any valid word of 2+ letters works—link the last letter and craft a sharp sentence.',
+        botWords: [
+          'lantern', 'nectar', 'ember', 'ripple', 'voyage', 'marble', 'orchard', 'horizon',
+          'breeze', 'compass', 'meadow', 'sunlight', 'island', 'whisper', 'harbor', 'canyon',
+          'velvet', 'kettle', 'cobalt', 'pioneer', 'anthem', 'glacier', 'monarch', 'fable'
+        ],
+        botSentences: {
+          lantern: 'A warm paper lantern glowed softly beside the garden steps.',
+          nectar: 'Hummingbirds sipped sweet nectar from the trumpet vine.',
+          ember: 'A bright ember drifted upward from the evening campfire.',
+          ripple: 'A single pebble sent a wide ripple across the quiet pond.',
+          voyage: 'Their coastal voyage began right as the lighthouse flashed.',
+          marble: 'Cool white marble tiled the entry hall of the museum.',
+          orchard: 'We picked ripe peaches in the sunlit orchard before noon.',
+          horizon: 'Amber clouds lined the horizon just before sunset.',
+          breeze: 'A crisp ocean breeze swept across the boardwalk.',
+          compass: 'Every hiker checked their compass before crossing the ridge.',
+          meadow: 'Wild clover covered the open meadow after spring rain.',
+          sunlight: 'Golden sunlight spilled across the wooden kitchen table.',
+          island: 'Ferries cross to the quiet island every hour.',
+          whisper: 'She shared a quick whisper so the sleeping baby stayed calm.',
+          harbor: 'Fishing boats bobbed gently inside the sheltered harbor.',
+          canyon: 'Echoes traveled far across the red rock canyon.',
+          velvet: 'Deep ruby velvet lined the antique jewelry box.',
+          kettle: 'The copper kettle whistled just as we set out mugs.',
+          cobalt: 'Cobalt blue tiles framed the courtyard fountain.',
+          pioneer: 'Every pioneer packed spare boots for the mountain pass.',
+          anthem: 'The crowd stood together as the opening anthem played.',
+          glacier: 'Sunlight sparkled along the blue face of the glacier.',
+          monarch: 'A monarch butterfly rested briefly on the zinnia blossom.',
+          fable: 'The bedtime fable ended with a clever lesson.'
+        }
+      },
+      animals: {
+        label: 'Animals',
+        tag: 'Creatures',
+        hint: 'Use animals, birds, sea life, or insects—and put your animal in a lively sentence.',
+        botWords: [
+          'otter', 'raccoon', 'newt', 'toucan', 'narwhal', 'leopard', 'dolphin', 'nightingale',
+          'eel', 'lemur', 'ibis', 'stork', 'kangaroo', 'rooster', 'seahorse', 'koala', 'alpaca',
+          'falcon', 'wombat', 'tiger', 'rabbit', 'turtle', 'eagle'
+        ],
+        botSentences: {
+          otter: 'A playful river otter floated on its back with a smooth stone.',
+          raccoon: 'A curious raccoon washed berries along the creek bank.',
+          newt: 'The spotted newt moved slowly beneath the damp fern.',
+          toucan: 'A bright-billed toucan hopped from branch to branch.',
+          narwhal: 'A narwhal surfaced briefly in the cold northern waters.',
+          leopard: 'The spotted leopard rested high on a sturdy branch.',
+          dolphin: 'A silver dolphin leaped cleanly beside the bow.',
+          nightingale: 'A nightingale sang sweetly as twilight settled over the lane.',
+          eel: 'A ribbon eel peeked out from beneath the reef ledge.',
+          lemur: 'The ring-tailed lemur stretched out in the morning sun.',
+          ibis: 'A white ibis waded gracefully through the marsh.',
+          stork: 'The stork built a wide nest atop the old chimney.',
+          kangaroo: 'A kangaroo bounded smoothly across the red earth.',
+          rooster: 'The rooster crowed right as dawn painted the sky pink.',
+          seahorse: 'A tiny seahorse anchored its tail around swaying kelp.',
+          koala: 'The sleepy koala clung to a eucalyptus limb.',
+          alpaca: 'The fluffy alpaca grazed peacefully on fresh clover.',
+          falcon: 'A peregrine falcon dove swiftly toward the cliff edge.',
+          wombat: 'A sturdy wombat dug a cozy burrow near the scrub.',
+          tiger: 'A striped tiger padded silently through tall grass.',
+          rabbit: 'A white rabbit darted under the garden hedge.',
+          turtle: 'A slow turtle basked on the warm river stone.',
+          eagle: 'An eagle soared high above the pine ridge.'
+        }
+      },
+      food: {
+        label: 'Food & Drink',
+        tag: 'Kitchen & Cafe',
+        hint: 'Name foods, fruits, spices, dishes, or drinks, then serve them up in a sentence.',
+        botWords: [
+          'avocado', 'oatmeal', 'lemon', 'noodle', 'espresso', 'olive', 'tangerine', 'edamame',
+          'almond', 'dumpling', 'garlic', 'ginger', 'rice', 'yogurt', 'tart', 'tofu', 'udon',
+          'nachos', 'saffron', 'nutmeg', 'guava', 'apricot', 'pretzel', 'lasagna', 'walnut', 'mango'
+        ],
+        botSentences: {
+          avocado: 'We mashed ripe avocado with lime and sea salt on toast.',
+          oatmeal: 'Warm oatmeal topped with berries makes a steady breakfast.',
+          lemon: 'She squeezed fresh lemon over the grilled herb fish.',
+          noodle: 'Steaming noodle soup hit the spot on a chilly night.',
+          espresso: 'He ordered a rich espresso at the corner bakery.',
+          olive: 'Marinated green olive bowls sat beside warm sourdough.',
+          tangerine: 'Sweet tangerine slices brightened up the picnic basket.',
+          edamame: 'Steamed edamame dusted with sea salt vanished quickly.',
+          almond: 'Toasted almond slivers added crunch to the green salad.',
+          dumpling: 'Hot dumpling baskets arrived fresh from the steamer.',
+          garlic: 'Roasted garlic and olive oil filled the kitchen with aroma.',
+          ginger: 'Fresh ginger tea warmed us up after walking in the rain.',
+          rice: 'Fluffy jasmine rice balanced the spicy coconut curry.',
+          yogurt: 'Thick Greek yogurt with honey made an easy afternoon snack.',
+          tart: 'A crisp berry tart cooled on the wire rack.',
+          tofu: 'Crispy sesame tofu tossed with greens tasted delicious.',
+          udon: 'Chewy udon noodles swam in a savory dashi broth.',
+          nachos: 'Loaded nachos with melted cheese were made for sharing.',
+          saffron: 'A pinch of saffron turned the rice golden.',
+          nutmeg: 'Freshly grated nutmeg topped the warm cinnamon buns.',
+          guava: 'Chilled guava juice tasted bright and tropical.',
+          apricot: 'Sweet dried apricot halves made a handy trail snack.',
+          pretzel: 'A warm soft pretzel came straight from the oven.',
+          lasagna: 'Baked lasagna bubbled with rich tomato sauce and herbs.',
+          walnut: 'Crunchy walnut halves gave the banana bread extra texture.',
+          mango: 'Juicy mango slices tasted sweet and sunny.'
+        }
+      },
+      places: {
+        label: 'Places',
+        tag: 'Cities & Landmarks',
+        hint: 'Use cities, countries, rivers, mountains, or destinations in your sentence.',
+        botWords: [
+          'athens', 'seoul', 'lisbon', 'naples', 'sydney', 'york', 'kyoto', 'oslo', 'ottawa',
+          'amsterdam', 'madrid', 'dublin', 'nairobi', 'istanbul', 'london', 'nassau', 'utah',
+          'helsinki', 'ibiza', 'andes', 'sahara', 'alps', 'sevilla', 'austin'
+        ],
+        botSentences: {
+          athens: 'Ancient columns rise above the lively streets of Athens.',
+          seoul: 'Evening street markets in Seoul stay vibrant until late.',
+          lisbon: 'Classic trams climb steep hills across Lisbon.',
+          naples: 'Wood-fired pizza is a local legend in Naples.',
+          sydney: 'White sails dot the bright blue harbor of Sydney.',
+          york: 'Historic stone walls circle the old city of York.',
+          kyoto: 'Quiet cedar paths wind through peaceful groves in Kyoto.',
+          oslo: 'Waterfront promenades connect parks and museums in Oslo.',
+          ottawa: 'Skaters glide along the frozen canal in Ottawa.',
+          amsterdam: 'Arched bridges cross calm canals throughout Amsterdam.',
+          madrid: 'Evening walks in Madrid often gather around sunny plazas.',
+          dublin: 'Live acoustic music drifts from cozy rooms in Dublin.',
+          nairobi: 'Open savanna views border the bustling city of Nairobi.',
+          istanbul: 'Ferries glide across the water between neighborhoods in Istanbul.',
+          london: 'Red double-decker buses pass historic squares in London.',
+          nassau: 'Clear turquoise water laps the sandy shores of Nassau.',
+          utah: ' towering red rock arches frame desert skies in Utah.',
+          helsinki: 'Crisp seaside walkways define winter mornings in Helsinki.',
+          ibiza: 'Warm coastal breezes drift across the island of Ibiza.',
+          andes: 'Snow-dusted peaks stretch high along the Andes.',
+          sahara: 'Golden sand dunes shift steadily across the Sahara.',
+          alps: 'Alpine meadows bloom below rocky summits in the Alps.',
+          sevilla: 'Fragrant orange trees line sunlit courtyards in Sevilla.',
+          austin: 'Live music stages light up downtown Austin every night.'
+        }
+      }
+    };
+
+    const CATEGORY_SETS = {
+      animals: new Set([
+        'ant', 'antelope', 'ape', 'armadillo', 'baboon', 'badger', 'bat', 'bear', 'beaver', 'bee',
+        'beetle', 'bison', 'boar', 'buffalo', 'bull', 'butterfly', 'camel', 'cat', 'caterpillar',
+        'cheetah', 'chicken', 'chimpanzee', 'clam', 'cobra', 'condor', 'cougar', 'cow', 'coyote',
+        'crab', 'crane', 'crow', 'deer', 'dingo', 'dog', 'dolphin', 'donkey', 'dove', 'duck',
+        'eagle', 'eel', 'elephant', 'elk', 'emu', 'falcon', 'ferret', 'finch', 'fish', 'flamingo',
+        'flea', 'fox', 'frog', 'gazelle', 'gecko', 'gerbil', 'giraffe', 'goat', 'goose', 'gorilla',
+        'grasshopper', 'gull', 'hamster', 'hare', 'hawk', 'hedgehog', 'heron', 'hippo', 'horse',
+        'hummingbird', 'hyena', 'iguana', 'impala', 'jackal', 'jaguar', 'jay', 'jellyfish',
+        'kangaroo', 'kingfisher', 'koala', 'lemur', 'leopard', 'lion', 'lizard', 'llama', 'lobster',
+        'lynx', 'macaw', 'magpie', 'mallard', 'manatee', 'marmot', 'meerkat', 'mole', 'mongoose',
+        'monkey', 'moose', 'moth', 'mouse', 'mule', 'narwhal', 'newt', 'nightingale', 'ocelot',
+        'octopus', 'opossum', 'orangutan', 'oryx', 'ostrich', 'otter', 'owl', 'ox', 'oyster',
+        'panda', 'panther', 'parrot', 'peacock', 'pelican', 'penguin', 'perch', 'pheasant', 'pig',
+        'pigeon', 'pike', 'platypus', 'porcupine', 'porpoise', 'prawn', 'puffin', 'puma', 'python',
+        'quail', 'rabbit', 'raccoon', 'ram', 'rat', 'raven', 'ray', 'reindeer', 'rhino', 'robin',
+        'rooster', 'salamander', 'salmon', 'sandpiper', 'sardine', 'scorpion', 'seahorse', 'seal',
+        'shark', 'sheep', 'shrew', 'shrimp', 'skunk', 'sloth', 'slug', 'snail', 'snake', 'sparrow',
+        'spider', 'squid', 'squirrel', 'starfish', 'stork', 'swallow', 'swan', 'tapir', 'termite',
+        'tiger', 'toad', 'tortoise', 'toucan', 'trout', 'turkey', 'turtle', 'urchin', 'viper',
+        'vulture', 'wallaby', 'walrus', 'warbler', 'wasp', 'weasel', 'whale', 'wolf', 'wolverine',
+        'wombat', 'woodpecker', 'worm', 'yak', 'zebra'
+      ]),
+      food: new Set([
+        'almond', 'apple', 'apricot', 'artichoke', 'asparagus', 'avocado', 'bacon', 'bagel',
+        'banana', 'barley', 'basil', 'bean', 'beef', 'beet', 'berry', 'biscuit', 'blueberry',
+        'bread', 'broccoli', 'brownie', 'butter', 'cabbage', 'cake', 'cantaloupe', 'caramel',
+        'carrot', 'cashew', 'cauliflower', 'celery', 'cereal', 'cheese', 'cherry', 'chestnut',
+        'chicken', 'chili', 'chocolate', 'cinnamon', 'citrus', 'clam', 'coconut', 'coffee',
+        'cookie', 'corn', 'crab', 'cracker', 'cranberry', 'cream', 'croissant', 'cucumber',
+        'curry', 'custard', 'date', 'donut', 'dumpling', 'edamame', 'egg', 'eggplant', 'endive',
+        'espresso', 'fig', 'fish', 'garlic', 'gelato', 'ginger', 'grape', 'grapefruit', 'guava',
+        'ham', 'hazelnut', 'honey', 'hummus', 'jam', 'jelly', 'kale', 'ketchup', 'kiwi', 'lamb',
+        'lasagna', 'lemon', 'lentil', 'lettuce', 'lime', 'lobster', 'macaron', 'mango', 'maple',
+        'melon', 'milk', 'mint', 'muffin', 'mushroom', 'mustard', 'nachos', 'nectarine', 'noodle',
+        'nut', 'nutmeg', 'oat', 'oatmeal', 'olive', 'omelet', 'onion', 'orange', 'oregano',
+        'oyster', 'pancake', 'papaya', 'pasta', 'pastry', 'peach', 'peanut', 'pear', 'peas',
+        'pecan', 'pepper', 'pesto', 'pickle', 'pie', 'pineapple', 'pistachio', 'pizza', 'plum',
+        'popcorn', 'pork', 'potato', 'pretzel', 'pumpkin', 'radish', 'raisin', 'ramen', 'raspberry',
+        'rice', 'risotto', 'saffron', 'salad', 'salmon', 'salsa', 'salt', 'sandwich', 'sardine',
+        'sausage', 'sesame', 'shallot', 'shrimp', 'soup', 'soy', 'spinach', 'steak', 'stew',
+        'strawberry', 'sugar', 'sushi', 'syrup', 'taco', 'tangerine', 'tart', 'tea', 'thyme',
+        'tofu', 'tomato', 'tortilla', 'tuna', 'turkey', 'turnip', 'udon', 'vanilla', 'venison',
+        'waffle', 'walnut', 'wasabi', 'watermelon', 'wheat', 'yogurt', 'zucchini'
+      ]),
+      places: new Set([
+        'alaska', 'albania', 'alberta', 'algeria', 'alps', 'amsterdam', 'andes', 'andorra',
+        'angola', 'ankara', 'antarctica', 'arizona', 'arkansas', 'aruba', 'aspen', 'athens',
+        'atlanta', 'austin', 'australia', 'austria', 'bahamas', 'bahrain', 'bali', 'bangkok',
+        'barbados', 'barcelona', 'beijing', 'belarus', 'belgium', 'belize', 'berlin', 'bermuda',
+        'bhutan', 'bolivia', 'boston', 'botswana', 'brazil', 'brisbane', 'bristol', 'brussels',
+        'budapest', 'buenos', 'bulgaria', 'cairo', 'calgary', 'california', 'cambodia', 'canada',
+        'cancun', 'cape', 'caracas', 'cardiff', 'caribbean', 'chicago', 'chile', 'china',
+        'colombia', 'colorado', 'copenhagen', 'costa', 'croatia', 'cuba', 'cyprus', 'dallas',
+        'damascus', 'danube', 'denmark', 'denver', 'detroit', 'doha', 'dubai', 'dublin', 'ecuador',
+        'edinburgh', 'egypt', 'estonia', 'ethiopia', 'everest', 'fiji', 'finland', 'florida',
+        'france', 'frankfurt', 'geneva', 'georgia', 'germany', 'ghana', 'glasgow', 'greece',
+        'greenland', 'grenada', 'guatemala', 'guinea', 'guyana', 'haiti', 'hamburg', 'hanoi',
+        'havana', 'hawaii', 'helsinki', 'himalayas', 'honduras', 'honolulu', 'houston', 'hungary',
+        'ibiza', 'iceland', 'idaho', 'illinois', 'india', 'indiana', 'indonesia', 'iowa', 'iran',
+        'iraq', 'ireland', 'israel', 'istanbul', 'italy', 'jamaica', 'japan', 'jerusalem',
+        'jordan', 'kansas', 'kentucky', 'kenya', 'khartoum', 'kingston', 'kuwait', 'kyoto',
+        'lagos', 'laos', 'latvia', 'lebanon', 'leeds', 'lima', 'lisbon', 'liverpool', 'london',
+        'louisiana', 'luxembourg', 'lyon', 'madagascar', 'madrid', 'maine', 'malaysia', 'maldives',
+        'mali', 'malta', 'manila', 'marrakech', 'marseille', 'maryland', 'maui', 'melbourne',
+        'memphis', 'mexico', 'miami', 'michigan', 'milan', 'minnesota', 'minsk', 'mississippi',
+        'missouri', 'monaco', 'mongolia', 'montana', 'montreal', 'morocco', 'moscow', 'mumbai',
+        'munich', 'nairobi', 'namibia', 'naples', 'nashville', 'nassau', 'nebraska', 'nepal',
+        'netherlands', 'nevada', 'newark', 'nicaragua', 'niger', 'nigeria', 'norway', 'oakland',
+        'ohio', 'oklahoma', 'oman', 'ontario', 'oregon', 'oslo', 'ottawa', 'oxford', 'pakistan',
+        'palau', 'panama', 'paraguay', 'paris', 'pennsylvania', 'perth', 'peru', 'philadelphia',
+        'philippines', 'phoenix', 'poland', 'portland', 'portugal', 'prague', 'quebec', 'quito',
+        'reykjavik', 'rhine', 'rio', 'riyadh', 'rome', 'rotterdam', 'rwanda', 'sahara', 'saigon',
+        'samoa', 'santiago', 'saudi', 'scotland', 'seattle', 'senegal', 'seoul', 'serbia',
+        'sevilla', 'seville', 'shanghai', 'siam', 'siberia', 'sicily', 'singapore', 'slovakia',
+        'slovenia', 'sofia', 'somalia', 'spain', 'stockholm', 'sydney', 'syria', 'taipei',
+        'taiwan', 'tanzania', 'texas', 'thailand', 'tokyo', 'toronto', 'tunis', 'turkey',
+        'uganda', 'ukraine', 'uruguay', 'utah', 'uzbekistan', 'valencia', 'vancouver', 'venice',
+        'venezuela', 'vermont', 'vienna', 'vietnam', 'vilnius', 'virginia', 'wales', 'warsaw',
+        'washington', 'wellington', 'wien', 'wisconsin', 'wyoming', 'yemen', 'york', 'zagreb',
+        'zambia', 'zimbabwe', 'zurich'
+      ])
+    };
+
+    function sanitizeWordInput(raw) {
+      return (raw || '').trim().toLowerCase().replace(/[^a-z]/g, '');
+    }
+
+    function sentenceIncludesWord(word, sentence) {
+      const cleanWord = sanitizeWordInput(word);
+      const cleanSentence = (sentence || '').trim().toLowerCase();
+      if (!cleanWord || !cleanSentence) return false;
+      const escaped = cleanWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(`(^|[^a-z])${escaped}(s|es|ed|ing)?([^a-z]|$)`, 'i');
+      return regex.test(cleanSentence);
+    }
+
+    function validateMove(room, rawWord, rawSentence) {
+      const word = sanitizeWordInput(rawWord);
+      const sentence = (rawSentence || '').trim();
+
+      if (!word || word.length < 2) {
+        return { valid: false, reason: 'Enter a chained word of at least 2 letters.' };
+      }
+
+      if (room.requiredLetter && word[0] !== room.requiredLetter.toLowerCase()) {
+        return {
+          valid: false,
+          reason: `Your word must start with "${room.requiredLetter.toUpperCase()}" to link the chain.`
+        };
+      }
+
+      const isDuplicate = (room.usedWords || []).some((entry) => entry.word === word);
+      if (isDuplicate) {
+        return {
+          valid: false,
+          isDuplicate: true,
+          word,
+          reason: `"${word.toUpperCase()}" was already used in this round!`
+        };
+      }
+
+      if (room.category && room.category !== 'all') {
+        const set = CATEGORY_SETS[room.category];
+        if (set && !set.has(word)) {
+          const catLabel = CATEGORIES[room.category]?.label || room.category;
+          return {
+            valid: false,
+            reason: `"${word}" isn't in the ${catLabel} word list—pick another ${catLabel.toLowerCase()} word.`
+          };
+        }
+      }
+
+      if (!sentence) {
+        return {
+          valid: false,
+          reason: `Sentence Challenge: write a sentence using "${word}" to score and win your turn.`
+        };
+      }
+
+      const wordsInSentence = sentence.split(/\s+/).filter(Boolean).length;
+      if (wordsInSentence < 3 || sentence.length < 8) {
+        return {
+          valid: false,
+          reason: `Make your sentence at least 3 words long and include "${word}".`
+        };
+      }
+
+      if (!sentenceIncludesWord(word, sentence)) {
+        return {
+          valid: false,
+          reason: `Your sentence needs to include the word "${word}".`
+        };
+      }
+
+      return { valid: true, word, sentence };
+    }
+
+    function generateRoomCode() {
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 6; i++) {
+        code += alphabet[Math.floor(Math.random() * alphabet.length)];
+      }
+      return code;
+    }
+
+    function getActivePlayers(room) {
+      return (room.players || []).filter((p) => !p.eliminated);
+    }
+
+    function findNextActiveIndex(room, startIdx) {
+      const len = room.players.length;
+      if (len === 0) return 0;
+      for (let offset = 1; offset <= len; offset++) {
+        const idx = (startIdx + offset) % len;
+        if (!room.players[idx].eliminated) return idx;
+      }
+      return startIdx;
+    }
+
+    function evaluateWinCondition(room) {
+      const active = getActivePlayers(room);
+      if (active.length === 1 && room.players.length > 1) {
+        room.status = 'finished';
+        room.winnerId = active[0].id;
+        room.turnDeadline = null;
+        if (!room.endReason) {
+          room.endReason = `${active[0].name} held the chain to the end and won Round ${room.roundNumber}!`;
+        }
+        return true;
+      }
+      if (active.length === 0) {
+        room.status = 'finished';
+        room.winnerId = null;
+        room.turnDeadline = null;
+        room.endReason = 'Everyone dropped out of the chain in a dramatic finish!';
+        return true;
+      }
+      return false;
+    }
+
+    function eliminateCurrentPlayer(room, eventText) {
+      const current = room.players[room.turnIndex];
+      if (!current || current.eliminated) return;
+      current.eliminated = true;
+      room.lastEvent = eventText;
+
+      const finished = evaluateWinCondition(room);
+      if (!finished) {
+        room.turnIndex = findNextActiveIndex(room, room.turnIndex);
+        room.turnDeadline = room.turnSeconds > 0 ? Date.now() + room.turnSeconds * 1000 : null;
+      }
+    }
+
+    async function createRoom({ hostName, category, turnSeconds, includeBot }) {
+      const code = generateRoomCode();
+      const myId = getClientId();
+      const cleanName = (hostName || '').trim() || 'Player 1';
+
+      const players = [
+        {
+          id: myId,
+          name: cleanName,
+          isBot: false,
+          eliminated: false,
+          score: 0
+        }
+      ];
+
+      if (includeBot) {
+        players.push({
+          id: 'bot_letterpress',
+          name: 'LetterBot',
+          isBot: true,
+          eliminated: false,
+          score: 0
+        });
+      }
+
+      const room = {
+        code,
+        hostId: myId,
+        category: CATEGORIES[category] ? category : 'all',
+        turnSeconds: Number(turnSeconds) || 0,
+        status: 'playing',
+        roundNumber: 1,
+        turnIndex: 0,
+        turnDeadline: turnSeconds > 0 ? Date.now() + turnSeconds * 1000 : null,
+        requiredLetter: null,
+        usedWords: [],
+        players,
+        winnerId: null,
+        endReason: null,
+        lastEvent: `${cleanName} opened the room. Start the chain with any word and sentence!`,
+        updatedAt: Date.now()
+      };
+
+      await persistRoom(room);
+      return room;
+    }
+
+    async function joinRoom(rawCode, rawName) {
+      const code = (rawCode || '').trim().toUpperCase();
+      if (!code || code.length < 4) {
+        return { error: 'Enter a valid room code to join your friends.' };
+      }
+
+      const existingRoom = await fetchRoomOnce(code);
+      if (!existingRoom) {
+        return { error: `Room "${code}" wasn't found. Double-check the code or create a new room.` };
+      }
+
+      const myId = getClientId();
+      const cleanName = (rawName || '').trim() || `Player ${existingRoom.players.length + 1}`;
+      const existingIdx = existingRoom.players.findIndex((p) => p.id === myId);
+
+      if (existingIdx >= 0) {
+        existingRoom.players[existingIdx].name = cleanName;
+        existingRoom.lastEvent = `${cleanName} reconnected to the room.`;
+      } else {
+        existingRoom.players.push({
+          id: myId,
+          name: cleanName,
+          isBot: false,
+          eliminated: false,
+          score: 0
+        });
+        existingRoom.lastEvent = `${cleanName} joined the room.`;
+      }
+
+      await persistRoom(existingRoom);
+      return { room: existingRoom };
+    }
+
+    async function submitTurnMove(code, playerId, rawWord, rawSentence) {
+      const room = await fetchRoomOnce(code);
+      if (!room || room.status !== 'playing') {
+        return { ok: false, error: 'This round has already wrapped up.' };
+      }
+
+      const activePlayer = room.players[room.turnIndex];
+      if (!activePlayer || activePlayer.id !== playerId) {
+        return { ok: false, error: 'Wait for your turn to submit a word and sentence.' };
+      }
+
+      const check = validateMove(room, rawWord, rawSentence);
+      if (!check.valid) {
+        if (check.isDuplicate) {
+          eliminateCurrentPlayer(
+            room,
+            `${activePlayer.name} repeated "${check.word.toUpperCase()}" and was eliminated from Round ${room.roundNumber}!`
+          );
+          await persistRoom(room);
+          return { ok: false, eliminated: true, error: check.reason };
+        }
+        return { ok: false, error: check.reason };
+      }
+
+      const { word, sentence } = check;
+      const startLetter = word[0];
+      const endLetter = word[word.length - 1];
+      const bonus = ['q', 'x', 'z', 'j', 'k', 'y'].includes(endLetter) ? 5 : 0;
+      const points = 10 + Math.min(word.length, 10) + bonus;
+
+      activePlayer.score = (activePlayer.score || 0) + points;
+
+      room.usedWords.push({
+        word,
+        sentence,
+        playerId: activePlayer.id,
+        playerName: activePlayer.name,
+        isBot: Boolean(activePlayer.isBot),
+        startLetter,
+        endLetter,
+        points,
+        timestamp: Date.now()
+      });
+
+      room.requiredLetter = endLetter;
+      room.lastEvent = `${activePlayer.name} played "${word.toUpperCase()}" (+${points} pts) → Next letter: ${endLetter.toUpperCase()}`;
+
+      const activeCount = getActivePlayers(room).length;
+      if (!(activeCount === 1 && room.players.length === 1)) {
+        room.turnIndex = findNextActiveIndex(room, room.turnIndex);
+      }
+      room.turnDeadline = room.turnSeconds > 0 ? Date.now() + room.turnSeconds * 1000 : null;
+
+      await persistRoom(room);
+      return { ok: true, room };
+    }
+
+    async function passTurn(code, playerId) {
+      const room = await fetchRoomOnce(code);
+      if (!room || room.status !== 'playing') return;
+      const current = room.players[room.turnIndex];
+      if (!current || current.id !== playerId) return;
+
+      eliminateCurrentPlayer(
+        room,
+        `${current.name} passed their turn and is out of Round ${room.roundNumber}.`
+      );
+      await persistRoom(room);
+    }
+
+    async function startNextRound(code) {
+      const room = await fetchRoomOnce(code);
+      if (!room) return;
+
+      room.roundNumber += 1;
+      room.status = 'playing';
+      room.winnerId = null;
+      room.endReason = null;
+      room.requiredLetter = null;
+      room.usedWords = [];
+      room.players.forEach((p) => {
+        p.eliminated = false;
+      });
+      room.turnIndex = (room.roundNumber - 1) % room.players.length;
+      room.turnDeadline = room.turnSeconds > 0 ? Date.now() + room.turnSeconds * 1000 : null;
+      room.lastEvent = `Round ${room.roundNumber} kicked off! ${room.players[room.turnIndex].name} starts with any letter.`;
+
+      await persistRoom(room);
+    }
+
+    async function addBotPlayer(code) {
+      const room = await fetchRoomOnce(code);
+      if (!room) return;
+      if (room.players.some((p) => p.isBot)) return;
+
+      room.players.push({
+        id: 'bot_letterpress',
+        name: 'LetterBot',
+        isBot: true,
+        eliminated: false,
+        score: 0
+      });
+      room.lastEvent = 'LetterBot joined the table.';
+      await persistRoom(room);
+    }
+
+    function pickBotMove(room) {
+      const cat = CATEGORIES[room.category] || CATEGORIES.all;
+      const used = new Set((room.usedWords || []).map((u) => u.word));
+      const req = room.requiredLetter ? room.requiredLetter.toLowerCase() : null;
+
+      let pool = (cat.botWords || []).filter((w) => !used.has(w) && (!req || w[0] === req));
+      if (pool.length === 0) {
+        pool = (CATEGORIES.all.botWords || []).filter((w) => !used.has(w) && (!req || w[0] === req));
+      }
+      if (pool.length === 0) return null;
+
+      const word = pool[Math.floor(Math.random() * pool.length)];
+      const allSentences = {
+        ...CATEGORIES.all.botSentences,
+        ...CATEGORIES.animals.botSentences,
+        ...CATEGORIES.food.botSentences,
+        ...CATEGORIES.places.botSentences
+      };
+
+      return {
+        word,
+        sentence: allSentences[word] || `I linked the word ${word} to keep our chain alive.`
+      };
+    }
+
+    // =========================================================================
+    // 3. UI STATE & TACTILE EDITORIAL RENDERING
+    // =========================================================================
+    const urlParams = new URLSearchParams(window.location.search);
+    const initialRoomCode = (urlParams.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+
+    const ui = {
+      view: 'lobby', // 'lobby' | 'room'
+      lobbyTab: initialRoomCode ? 'join' : 'create',
+      playerName: sessionStorage.getItem('wordchain_name') || '',
+      joinCode: initialRoomCode,
+      selectedCategory: 'all',
+      selectedTimer: 45,
+      includeBot: true,
+      room: null,
+      wordInput: '',
+      sentenceInput: '',
+      banner: null, // { tone: 'error' | 'success' | 'info', text: string }
+      copiedCode: false,
+      copiedInvite: false,
+      secondsLeft: null,
+      isSubmitting: false
+    };
+
+    function escapeHtml(value) {
+      return String(value || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getInviteLink(code) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('room', code);
+      return url.toString();
+    }
+
+    function copyToClipboard(text, flagName) {
+      if (!text) return;
+      const done = () => {
+        ui.copiedCode = flagName === 'code';
+        ui.copiedInvite = flagName === 'invite';
+        render();
+        setTimeout(() => {
+          ui.copiedCode = false;
+          ui.copiedInvite = false;
+          render();
+        }, 1800);
+      };
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(() => {
+          fallbackCopy(text);
+          done();
+        });
+      } else {
+        fallbackCopy(text);
+        done();
+      }
+    }
+
+    function fallbackCopy(text) {
+      const helper = document.createElement('textarea');
+      helper.value = text;
+      helper.style.position = 'fixed';
+      helper.style.opacity = '0';
+      document.body.appendChild(helper);
+      helper.select();
+      try {
+        document.execCommand('copy');
+      } catch (_) {}
+      document.body.removeChild(helper);
+    }
+
+    function renderTopBar() {
+      const inRoom = ui.view === 'room' && ui.room;
+      const activeCount = inRoom ? getActivePlayers(ui.room).length : 0;
+      const totalCount = inRoom ? ui.room.players.length : 0;
+
+      return `
+        <header class="sticky top-0 z-20 bg-parchment/95 backdrop-blur border-b border-hairline">
+          <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+            <!-- Brand Mark -->
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-9 h-9 rounded-xl bg-amberSoft border-2 border-amberPress flex items-center justify-center font-display font-extrabold text-lg text-charcoal shadow-tileMini shrink-0">
+                W
+              </div>
+              <div class="leading-tight truncate">
+                <span class="font-display font-bold text-lg sm:text-xl tracking-tight text-charcoal">Word Chain</span>
+                <span class="hidden sm:inline-block ml-2 text-[11px] font-mono uppercase tracking-wider text-charcoalMuted">
+                  Letterpress Edition
+                </span>
+              </div>
+            </div>
+
+            <!-- Right Status & Room Chip -->
+            ${
+              inRoom
+                ? `
+              <div class="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  data-action="copy-code"
+                  title="Copy room code"
+                  class="press-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amberSoft border border-amberPress/50 text-charcoal font-mono text-xs sm:text-sm font-bold tracking-wider shadow-tileMini cursor-pointer"
+                >
+                  <span>${escapeHtml(ui.room.code)}</span>
+                  <span class="text-[11px] font-sans font-semibold text-amberPress">
+                    ${ui.copiedCode ? 'Copied' : 'Copy'}
+                  </span>
+                </button>
+                <div class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emeraldSoft border border-emeraldPress/25 text-emeraldPress text-xs font-bold">
+                  <span class="w-2 h-2 rounded-full bg-emeraldPress"></span>
+                  <span>${activeCount}/${totalCount}</span>
+                </div>
+              </div>
+            `
+                : `
+              <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card border border-hairline text-xs font-semibold text-charcoalMuted">
+                <span class="w-2 h-2 rounded-full bg-emeraldPress"></span>
+                <span>Live Rooms</span>
+              </div>
+            `
+            }
+          </div>
+        </header>
+      `;
+    }
+
+    function renderLobby() {
+      const isCreate = ui.lobbyTab === 'create';
+      return `
+        <main class="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-7 sm:py-11 flex flex-col justify-center">
+          <!-- Editorial Headline -->
+          <div class="text-center mb-7 sm:mb-9">
+            <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amberSoft border border-amberPress/35 text-amberPress text-xs font-bold tracking-wide uppercase mb-3">
+              <span>Sentence Challenge</span>
+              <span>•</span>
+              <span>Multiplayer Word Chain</span>
+            </div>
+            <h1 class="font-display text-4xl sm:text-5xl font-extrabold tracking-tight text-charcoal leading-[1.08]">
+              Chain the Letter. <span class="text-emeraldPress">Prove It in a Sentence.</span>
+            </h1>
+            <p class="mt-3 text-charcoalMuted text-sm sm:text-base max-w-xl mx-auto leading-relaxed">
+              Match the last letter of the previous word, avoid repeating words already played, and write a sentence using your word to lock it in.
+            </p>
+          </div>
+
+          <!-- Main Lobby Card -->
+          <div class="bg-card border border-hairline rounded-3xl p-5 sm:p-8 shadow-press">
+            <!-- Player Name -->
+            <div class="mb-6">
+              <label for="lobbyName" class="block text-xs font-bold uppercase tracking-wider text-charcoalMuted mb-2">
+                Your Name
+              </label>
+              <input
+                id="lobbyName"
+                type="text"
+                maxlength="24"
+                value="${escapeHtml(ui.playerName)}"
+                placeholder="Enter your name (e.g., Maya)"
+                class="w-full px-4 py-3.5 rounded-2xl border border-hairline bg-parchment text-charcoal font-medium text-base focus:outline-none focus:ring-2 focus:ring-emeraldPress/30 focus:border-emeraldPress"
+              />
+            </div>
+
+            <!-- Create / Join Switcher -->
+            <div class="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-parchmentDeep border border-hairline mb-6">
+              <button
+                type="button"
+                data-action="tab"
+                data-tab="create"
+                class="py-3 px-4 rounded-xl text-sm font-bold transition cursor-pointer ${
+                  isCreate ? 'bg-charcoal text-white shadow-sm' : 'text-charcoalMuted hover:text-charcoal'
+                }"
+              >
+                Create Room
+              </button>
+              <button
+                type="button"
+                data-action="tab"
+                data-tab="join"
+                class="py-3 px-4 rounded-xl text-sm font-bold transition cursor-pointer ${
+                  !isCreate ? 'bg-charcoal text-white shadow-sm' : 'text-charcoalMuted hover:text-charcoal'
+                }"
+              >
+                Join with Code
+              </button>
+            </div>
+
+            ${
+              isCreate
+                ? `
+              <div class="space-y-6">
+                <!-- Category Picker -->
+                <div>
+                  <div class="text-xs font-bold uppercase tracking-wider text-charcoalMuted mb-2.5">
+                    Word Category
+                  </div>
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    ${Object.entries(CATEGORIES)
+                      .map(([key, item]) => {
+                        const selected = ui.selectedCategory === key;
+                        return `
+                          <button
+                            type="button"
+                            data-action="category"
+                            data-value="${key}"
+                            class="press-btn text-left p-3.5 rounded-2xl border cursor-pointer ${
+                              selected
+                                ? 'bg-emeraldSoft border-emeraldPress text-charcoal ring-2 ring-emeraldPress/20'
+                                : 'bg-parchment border-hairline text-charcoal hover:border-charcoalMuted/40'
+                            }"
+                          >
+                            <div class="font-bold text-sm">${escapeHtml(item.label)}</div>
+                            <div class="text-[11px] text-charcoalMuted mt-0.5">${escapeHtml(item.tag)}</div>
+                          </button>
+                        `;
+                      })
+                      .join('')}
+                  </div>
+                </div>
+
+                <!-- Timer & Bot Friend -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-charcoalMuted mb-2.5">
+                      Turn Clock
+                    </div>
+                    <div class="grid grid-cols-3 gap-2">
+                      ${[
+                        { secs: 0, label: 'No Timer' },
+                        { secs: 45, label: '45s' },
+                        { secs: 25, label: '25s Blitz' }
+                      ]
+                        .map((opt) => {
+                          const active = ui.selectedTimer === opt.secs;
+                          return `
+                            <button
+                              type="button"
+                              data-action="timer"
+                              data-value="${opt.secs}"
+                              class="press-btn py-3 px-3 rounded-xl border text-xs font-bold cursor-pointer ${
+                                active
+                                  ? 'bg-charcoal text-white border-charcoal'
+                                  : 'bg-parchment text-charcoal border-hairline hover:border-charcoalMuted/40'
+                              }"
+                            >
+                              ${opt.label}
+                            </button>
+                          `;
+                        })
+                        .join('')}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-charcoalMuted mb-2.5">
+                      Practice Partner
+                    </div>
+                    <button
+                      type="button"
+                      data-action="toggle-bot"
+                      class="press-btn w-full py-3 px-4 rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-between cursor-pointer ${
+                        ui.includeBot
+                          ? 'bg-amberSoft border-amberPress text-charcoal'
+                          : 'bg-parchment border-hairline text-charcoalMuted'
+                      }"
+                    >
+                      <span>Include LetterBot</span>
+                      <span class="font-mono uppercase text-xs">${ui.includeBot ? 'ON' : 'OFF'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  data-action="create-room"
+                  class="press-btn w-full py-4 px-6 rounded-2xl bg-emeraldPress hover:bg-[#0B5744] text-white font-bold text-base shadow-tileEmerald cursor-pointer"
+                >
+                  Create Room &amp; Start Chain
+                </button>
+              </div>
+            `
+                : `
+              <div class="space-y-5">
+                <div>
+                  <label for="joinCodeField" class="block text-xs font-bold uppercase tracking-wider text-charcoalMuted mb-2">
+                    6-Character Room Code
+                  </label>
+                  <input
+                    id="joinCodeField"
+                    type="text"
+                    maxlength="6"
+                    value="${escapeHtml(ui.joinCode)}"
+                    placeholder="ABC123"
+                    class="w-full px-4 py-4 rounded-2xl border border-hairline bg-parchment text-charcoal font-mono text-2xl font-bold tracking-[0.28em] uppercase text-center focus:outline-none focus:ring-2 focus:ring-emeraldPress/30 focus:border-emeraldPress"
+                  />
+                </div>
+                <button
+                  type="button"
+                  data-action="join-room"
+                  class="press-btn w-full py-4 px-6 rounded-2xl bg-emeraldPress hover:bg-[#0B5744] text-white font-bold text-base shadow-tileEmerald cursor-pointer"
+                >
+                  Join Room
+                </button>
+              </div>
+            `
+            }
+
+            ${
+              ui.banner
+                ? `
+              <div class="mt-5 p-4 rounded-2xl border text-sm font-semibold animate-tile ${
+                ui.banner.tone === 'error'
+                  ? 'bg-crimsonSoft border-crimsonPress/30 text-crimsonPress'
+                  : 'bg-emeraldSoft border-emeraldPress/30 text-emeraldPress'
+              }">
+                ${escapeHtml(ui.banner.text)}
+              </div>
+            `
+                : ''
+            }
+          </div>
+
+          <!-- 3-Step Rules Strip -->
+          <div class="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs sm:text-sm">
+            <div class="bg-card/90 border border-hairline rounded-2xl p-4">
+              <div class="font-mono font-bold text-amberPress text-xs uppercase mb-1">01 • Chain Letter</div>
+              <p class="text-charcoalMuted leading-relaxed">
+                Start with any word, then match the <strong class="text-charcoal">last letter</strong> of the previous word.
+              </p>
+            </div>
+            <div class="bg-card/90 border border-hairline rounded-2xl p-4">
+              <div class="font-mono font-bold text-emeraldPress text-xs uppercase mb-1">02 • Sentence Rule</div>
+              <p class="text-charcoalMuted leading-relaxed">
+                Write a real sentence containing your word to earn points and keep the chain moving.
+              </p>
+            </div>
+            <div class="bg-card/90 border border-hairline rounded-2xl p-4">
+              <div class="font-mono font-bold text-crimsonPress text-xs uppercase mb-1">03 • No Repeats</div>
+              <p class="text-charcoalMuted leading-relaxed">
+                Repeating a word already used in the round—or running out of time—knocks you out.
+              </p>
+            </div>
+          </div>
+        </main>
+      `;
+    }
+
+    function renderRoom() {
+      const room = ui.room;
+      if (!room) return renderLobby();
+
+      const myId = getClientId();
+      const currentPlayer = room.players[room.turnIndex] || null;
+      const isMyTurn =
+        room.status === 'playing' &&
+        currentPlayer &&
+        currentPlayer.id === myId &&
+        !currentPlayer.eliminated;
+
+      const cat = CATEGORIES[room.category] || CATEGORIES.all;
+      const lastEntry = room.usedWords.length > 0 ? room.usedWords[room.usedWords.length - 1] : null;
+      const hasBot = room.players.some((p) => p.isBot);
+      const winner = room.winnerId ? room.players.find((p) => p.id === room.winnerId) : null;
+
+      // Live composer checks
+      const liveWord = sanitizeWordInput(ui.wordInput);
+      const startsCorrectly = !room.requiredLetter || (liveWord.length > 0 && liveWord[0] === room.requiredLetter.toLowerCase());
+      const isDuplicateLive = liveWord.length > 0 && room.usedWords.some((u) => u.word === liveWord);
+      const hasWordInSentence = liveWord.length >= 2 && sentenceIncludesWord(liveWord, ui.sentenceInput);
+
+      const timerLow = room.turnSeconds > 0 && typeof ui.secondsLeft === 'number' && ui.secondsLeft <= 8;
+
+      return `
+        <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-7 flex flex-col gap-5">
+          <!-- Room Action Bar -->
+          <div class="bg-card border border-hairline rounded-2xl p-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3 shadow-pressSm">
+            <div class="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                data-action="leave-room"
+                class="press-btn px-3 py-2 rounded-xl bg-parchment border border-hairline text-xs font-bold text-charcoal hover:bg-parchmentDeep cursor-pointer"
+              >
+                ← Lobby
+              </button>
+              <span class="px-3 py-1.5 rounded-xl bg-parchment border border-hairline text-xs font-bold text-charcoal">
+                Round ${room.roundNumber}
+              </span>
+              <span class="px-3 py-1.5 rounded-xl bg-amberSoft border border-amberPress/30 text-xs font-bold text-amberPress">
+                ${escapeHtml(cat.label)}
+              </span>
+            </div>
+
+            <div class="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                data-action="copy-invite"
+                class="press-btn px-3.5 py-2 rounded-xl bg-parchment border border-hairline text-xs font-bold text-charcoal hover:bg-parchmentDeep cursor-pointer"
+              >
+                ${ui.copiedInvite ? '✓ Invite Link Copied' : 'Share Invite Link'}
+              </button>
+              ${
+                !hasBot
+                  ? `
+                <button
+                  type="button"
+                  data-action="add-bot"
+                  class="press-btn px-3.5 py-2 rounded-xl bg-emeraldSoft border border-emeraldPress/30 text-xs font-bold text-emeraldPress cursor-pointer"
+                >
+                  + Add Bot
+                </button>
+              `
+                  : ''
+              }
+            </div>
+          </div>
+
+          <!-- Live Status Ticker -->
+          <div class="bg-parchmentDeep/80 border border-hairline rounded-2xl px-4 py-3 text-xs sm:text-sm text-charcoal flex items-center gap-2.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-amberPress shrink-0"></span>
+            <span class="font-medium">${escapeHtml(room.lastEvent || '')}</span>
+          </div>
+
+          <!-- Main Two-Column Workspace -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <!-- Left 7 Columns: Required Letter Hero + Composer -->
+            <section class="lg:col-span-7 flex flex-col gap-5">
+              ${
+                room.status === 'finished'
+                  ? `
+                <div class="bg-card border border-hairline rounded-3xl p-6 sm:p-8 text-center shadow-press animate-tile">
+                  <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-emeraldSoft border-2 border-emeraldPress text-emeraldPress font-display text-3xl font-extrabold mb-4 shadow-tileEmerald">
+                    ★
+                  </div>
+                  <h2 class="font-display text-3xl sm:text-4xl font-extrabold text-charcoal">
+                    ${winner ? `${escapeHtml(winner.name)} Wins Round ${room.roundNumber}` : 'Round Complete'}
+                  </h2>
+                  <p class="mt-2 text-charcoalMuted text-sm sm:text-base max-w-md mx-auto">
+                    ${escapeHtml(room.endReason || 'Great chain of words and sentences!')}
+                  </p>
+                  <div class="mt-6">
+                    <button
+                      type="button"
+                      data-action="next-round"
+                      class="press-btn px-7 py-4 rounded-2xl bg-emeraldPress hover:bg-[#0B5744] text-white font-bold text-sm sm:text-base shadow-tileEmerald cursor-pointer"
+                    >
+                      Start Round ${room.roundNumber + 1}
+                    </button>
+                  </div>
+                </div>
+              `
+                  : `
+                <!-- Required Letter Hero Card -->
+                <div class="bg-card border border-hairline rounded-3xl p-5 sm:p-6 shadow-press">
+                  <div class="flex items-center justify-between gap-4">
+                    <div class="min-w-0">
+                      <div class="text-[11px] font-mono font-bold uppercase tracking-wider text-charcoalMuted">
+                        ${isMyTurn ? 'Your Turn Now' : `${escapeHtml(currentPlayer?.name || 'Player')}'s Turn`}
+                      </div>
+                      <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-charcoal mt-0.5 truncate">
+                        ${
+                          room.requiredLetter
+                            ? `Start with <span class="text-amberPress">${escapeHtml(room.requiredLetter.toUpperCase())}</span>`
+                            : 'Open the Chain'
+                        }
+                      </h2>
+                      <p class="text-xs sm:text-sm text-charcoalMuted mt-1">
+                        ${
+                          lastEntry
+                            ? `Linked from <span class="font-mono font-bold text-charcoal">${escapeHtml(
+                                lastEntry.word.toUpperCase()
+                              )}</span> (ends in <span class="font-mono font-bold text-amberPress">${escapeHtml(
+                                lastEntry.endLetter.toUpperCase()
+                              )}</span>)`
+                            : escapeHtml(cat.hint)
+                        }
+                      </p>
+                    </div>
+
+                    <div class="flex items-center gap-3 shrink-0">
+                      ${
+                        room.turnSeconds > 0
+                          ? `
+                        <div class="px-3 py-2 rounded-2xl border text-center ${
+                          timerLow
+                            ? 'bg-crimsonSoft border-crimsonPress/40 text-crimsonPress'
+                            : 'bg-parchment border-hairline text-charcoal'
+                        }">
+                          <div class="text-[10px] font-mono uppercase tracking-wider opacity-75">Clock</div>
+                          <div class="font-mono text-lg sm:text-xl font-bold">
+                            ${typeof ui.secondsLeft === 'number' ? ui.secondsLeft + 's' : room.turnSeconds + 's'}
+                          </div>
+                        </div>
+                      `
+                          : ''
+                      }
+
+                      <div
+                        aria-label="Required starting letter"
+                        class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-amberSoft border-2 border-amberPress shadow-tileHero flex flex-col items-center justify-center"
+                      >
+                        <span class="font-display text-3xl sm:text-4xl font-extrabold text-charcoal leading-none">
+                          ${room.requiredLetter ? escapeHtml(room.requiredLetter.toUpperCase()) : 'A–Z'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Word + Sentence Challenge Composer -->
+                <form id="composerForm" class="bg-card border border-hairline rounded-3xl p-5 sm:p-6 shadow-press space-y-5">
+                  <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                      <label for="chainWordField" class="text-xs font-bold uppercase tracking-wider text-charcoal">
+                        1. Chained Word
+                      </label>
+                      ${
+                        liveWord
+                          ? isDuplicateLive
+                            ? `<span class="text-xs font-bold text-crimsonPress">Already used!</span>`
+                            : !startsCorrectly
+                            ? `<span class="text-xs font-bold text-amberPress">Needs "${escapeHtml(
+                                room.requiredLetter.toUpperCase()
+                              )}"</span>`
+                            : `<span class="text-xs font-bold text-emeraldPress">Valid link</span>`
+                          : `<span class="text-xs text-charcoalMuted">${
+                              room.requiredLetter ? `Starts with ${escapeHtml(room.requiredLetter.toUpperCase())}` : 'Any letter'
+                            }</span>`
+                      }
+                    </div>
+                    <input
+                      id="chainWordField"
+                      type="text"
+                      autocomplete="off"
+                      autocapitalize="none"
+                      ${!isMyTurn || ui.isSubmitting ? 'disabled' : ''}
+                      value="${escapeHtml(ui.wordInput)}"
+                      placeholder="${
+                        room.requiredLetter
+                          ? `Type a word starting with ${room.requiredLetter.toUpperCase()}...`
+                          : 'Type your opening word...'
+                      }"
+                      class="w-full px-4 py-3.5 rounded-2xl border text-base sm:text-lg font-bold bg-parchment text-charcoal disabled:opacity-60 focus:outline-none focus:ring-2 ${
+                        isDuplicateLive
+                          ? 'border-crimsonPress focus:ring-crimsonPress/25'
+                          : 'border-hairline focus:ring-emeraldPress/25 focus:border-emeraldPress'
+                      }"
+                    />
+                  </div>
+
+                  <!-- Sentence Challenge Input -->
+                  <div class="p-4 rounded-2xl bg-parchment border border-hairline">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                      <label for="chainSentenceField" class="text-xs font-bold uppercase tracking-wider text-charcoal">
+                        2. Sentence Challenge
+                      </label>
+                      <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                        hasWordInSentence
+                          ? 'bg-emeraldSoft text-emeraldPress border border-emeraldPress/30'
+                          : 'bg-amberSoft text-amberPress border border-amberPress/30'
+                      }">
+                        ${
+                          hasWordInSentence
+                            ? `Word in sentence ✓`
+                            : liveWord
+                            ? `Use "${escapeHtml(liveWord)}"`
+                            : 'Required to win turn'
+                        }
+                      </span>
+                    </div>
+                    <textarea
+                      id="chainSentenceField"
+                      rows="3"
+                      ${!isMyTurn || ui.isSubmitting ? 'disabled' : ''}
+                      placeholder="${
+                        liveWord
+                          ? `Write a sentence that uses "${liveWord}"...`
+                          : 'Write a clear sentence containing your chained word...'
+                      }"
+                      class="w-full px-4 py-3 rounded-xl border border-hairline bg-card text-charcoal text-sm sm:text-base disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-emeraldPress/25 focus:border-emeraldPress resize-none"
+                    >${escapeHtml(ui.sentenceInput)}</textarea>
+                  </div>
+
+                  ${
+                    ui.banner
+                      ? `
+                    <div class="p-3.5 rounded-2xl border text-xs sm:text-sm font-semibold animate-tile ${
+                      ui.banner.tone === 'error'
+                        ? 'bg-crimsonSoft border-crimsonPress/30 text-crimsonPress'
+                        : 'bg-emeraldSoft border-emeraldPress/30 text-emeraldPress'
+                    }">
+                      ${escapeHtml(ui.banner.text)}
+                    </div>
+                  `
+                      : ''
+                  }
+
+                  <div class="flex flex-col sm:flex-row gap-3">
+                    <button
+                      type="submit"
+                      ${!isMyTurn || ui.isSubmitting ? 'disabled' : ''}
+                      class="press-btn flex-1 py-4 px-6 rounded-2xl bg-emeraldPress hover:bg-[#0B5744] disabled:bg-[#C8C0B4] disabled:cursor-not-allowed text-white font-bold text-sm sm:text-base shadow-tileEmerald cursor-pointer"
+                    >
+                      ${
+                        ui.isSubmitting
+                          ? 'Submitting...'
+                          : isMyTurn
+                          ? 'Submit Word & Sentence'
+                          : `Waiting for ${escapeHtml(currentPlayer?.name || 'Player')}...`
+                      }
+                    </button>
+
+                    ${
+                      isMyTurn
+                        ? `
+                      <button
+                        type="button"
+                        data-action="pass-turn"
+                        class="press-btn py-4 px-5 rounded-2xl bg-parchment hover:bg-crimsonSoft border border-hairline hover:border-crimsonPress/30 text-xs sm:text-sm font-bold text-charcoalMuted hover:text-crimsonPress cursor-pointer"
+                      >
+                        Pass (Out)
+                      </button>
+                    `
+                        : ''
+                    }
+                  </div>
+                </form>
+              `}
+            </section>
+
+            <!-- Right 5 Columns: Word Chain & Sentences Log + Players -->
+            <aside class="lg:col-span-5 flex flex-col gap-5">
+              <!-- Word Chain & Sentence Log -->
+              <div class="bg-card border border-hairline rounded-3xl p-5 shadow-pressSm">
+                <div class="flex items-center justify-between mb-3.5">
+                  <h3 class="font-display font-bold text-lg text-charcoal">
+                    Word Chain Log
+                  </h3>
+                  <span class="font-mono text-xs font-bold px-2.5 py-1 rounded-full bg-parchment border border-hairline text-charcoalMuted">
+                    ${room.usedWords.length} ${room.usedWords.length === 1 ? 'word' : 'words'}
+                  </span>
+                </div>
+
+                ${
+                  room.usedWords.length === 0
+                    ? `
+                  <div class="rounded-2xl bg-parchment border border-dashed border-hairline p-7 text-center text-sm text-charcoalMuted">
+                    No words chained yet. Play the first word and sentence to start the log.
+                  </div>
+                `
+                    : `
+                  <div class="chain-scroll max-h-[380px] overflow-y-auto space-y-3 pr-1">
+                    ${[...room.usedWords]
+                      .reverse()
+                      .map((item, idxFromTop) => {
+                        const stepNum = room.usedWords.length - idxFromTop;
+                        return `
+                          <article class="p-3.5 rounded-2xl bg-parchment border border-hairline animate-tile">
+                            <div class="flex items-center justify-between gap-2 mb-1.5">
+                              <div class="flex items-center gap-2 min-w-0">
+                                <span class="font-mono text-[11px] font-bold text-charcoalMuted">#${stepNum}</span>
+                                <span class="inline-flex items-center gap-1 font-mono text-sm font-bold text-charcoal">
+                                  <span class="px-1.5 py-0.5 rounded bg-emeraldSoft text-emeraldPress border border-emeraldPress/25">${escapeHtml(
+                                    item.startLetter.toUpperCase()
+                                  )}</span>
+                                  <span class="font-sans font-bold text-base">${escapeHtml(item.word)}</span>
+                                  <span class="px-1.5 py-0.5 rounded bg-amberSoft text-amberPress border border-amberPress/30">${escapeHtml(
+                                    item.endLetter.toUpperCase()
+                                  )}</span>
+                                </span>
+                              </div>
+                              <span class="text-[11px] font-bold text-charcoalMuted shrink-0">
+                                ${escapeHtml(item.playerName)} • +${item.points}
+                              </span>
+                            </div>
+                            <p class="text-xs sm:text-sm text-charcoal leading-relaxed">
+                              “${escapeHtml(item.sentence)}”
+                            </p>
+                          </article>
+                        `;
+                      })
+                      .join('')}
+                  </div>
+                `
+                }
+              </div>
+
+              <!-- Players & Scores -->
+              <div class="bg-card border border-hairline rounded-3xl p-5 shadow-pressSm">
+                <div class="flex items-center justify-between mb-3.5">
+                  <h3 class="font-display font-bold text-lg text-charcoal">Players</h3>
+                  <span class="text-xs font-semibold text-charcoalMuted">
+                    ${getActivePlayers(room).length} in round
+                  </span>
+                </div>
+                <ul class="space-y-2.5">
+                  ${room.players
+                    .map((p, idx) => {
+                      const activeTurn = room.status === 'playing' && idx === room.turnIndex && !p.eliminated;
+                      const isMe = p.id === myId;
+                      return `
+                        <li class="flex items-center justify-between gap-3 p-3 rounded-2xl border ${
+                          p.eliminated
+                            ? 'bg-parchment/60 border-hairline opacity-60'
+                            : activeTurn
+                            ? 'bg-emeraldSoft/60 border-emeraldPress'
+                            : 'bg-parchment border-hairline'
+                        }">
+                          <div class="flex items-center gap-2.5 min-w-0">
+                            <span class="w-2.5 h-2.5 rounded-full shrink-0 ${
+                              p.eliminated ? 'bg-crimsonPress' : activeTurn ? 'bg-emeraldPress' : 'bg-stone-400'
+                            }"></span>
+                            <div class="min-w-0">
+                              <div class="text-sm font-bold text-charcoal flex items-center gap-1.5 truncate">
+                                <span class="truncate">${escapeHtml(p.name)}</span>
+                                ${
+                                  isMe
+                                    ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-charcoal text-white">YOU</span>'
+                                    : ''
+                                }
+                                ${
+                                  p.isBot
+                                    ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amberSoft text-amberPress border border-amberPress/30">BOT</span>'
+                                    : ''
+                                }
+                              </div>
+                              <div class="text-[11px] text-charcoalMuted">
+                                ${p.eliminated ? 'Out this round' : activeTurn ? 'Playing now' : 'Standing by'}
+                              </div>
+                            </div>
+                          </div>
+                          <div class="text-right shrink-0">
+                            <div class="font-mono text-sm font-bold text-charcoal">${p.score || 0}</div>
+                            <div class="text-[10px] font-mono uppercase text-charcoalMuted">pts</div>
+                          </div>
+                        </li>
+                      `;
+                    })
+                    .join('')}
+                </ul>
+              </div>
+            </aside>
+          </div>
+        </main>
+      `;
+    }
+
+    function render() {
+      const focused = document.activeElement;
+      const focusedId = focused ? focused.id : null;
+      const start = focused && typeof focused.selectionStart === 'number' ? focused.selectionStart : null;
+      const end = focused && typeof focused.selectionEnd === 'number' ? focused.selectionEnd : null;
+
+      const container = document.getElementById('app');
+      container.innerHTML =
+        renderTopBar() + (ui.view === 'room' && ui.room ? renderRoom() : renderLobby());
+
+      if (focusedId) {
+        const nextFocused = document.getElementById(focusedId);
+        if (nextFocused && !nextFocused.disabled) {
+          nextFocused.focus();
+          if (start !== null && end !== null && typeof nextFocused.setSelectionRange === 'function') {
+            try {
+              nextFocused.setSelectionRange(start, end);
+            } catch (_) {}
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // 4. EVENT HANDLERS & REAL-TIME TURN / BOT LOOP
+    // =========================================================================
+    document.addEventListener('input', (e) => {
+      const el = e.target;
+      if (!el) return;
+
+      if (el.id === 'lobbyName') {
+        ui.playerName = el.value;
+        sessionStorage.setItem('wordchain_name', ui.playerName);
+      } else if (el.id === 'joinCodeField') {
+        ui.joinCode = el.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+        el.value = ui.joinCode;
+      } else if (el.id === 'chainWordField') {
+        ui.wordInput = el.value;
+        ui.banner = null;
+        render();
+      } else if (el.id === 'chainSentenceField') {
+        ui.sentenceInput = el.value;
+        ui.banner = null;
+        render();
+      }
+    });
+
+    document.addEventListener('submit', async (e) => {
+      if (!e.target || e.target.id !== 'composerForm') return;
+      e.preventDefault();
+      if (!ui.room || ui.isSubmitting) return;
+
+      ui.isSubmitting = true;
+      render();
+
+      const result = await submitTurnMove(
+        ui.room.code,
+        getClientId(),
+        ui.wordInput,
+        ui.sentenceInput
+      );
+
+      ui.isSubmitting = false;
+
+      if (result.ok) {
+        ui.room = result.room;
+        ui.wordInput = '';
+        ui.sentenceInput = '';
+        ui.banner = null;
+      } else {
+        const refreshed = await fetchRoomOnce(ui.room.code);
+        if (refreshed) ui.room = refreshed;
+        ui.banner = { tone: 'error', text: result.error || 'Check your word and sentence.' };
+      }
+      render();
+    });
+
+    document.addEventListener('click', async (e) => {
+      const trigger = e.target.closest('[data-action]');
+      if (!trigger) return;
+      const action = trigger.getAttribute('data-action');
+
+      if (action === 'tab') {
+        ui.lobbyTab = trigger.getAttribute('data-tab') || 'create';
+        ui.banner = null;
+        render();
+      } else if (action === 'category') {
+        ui.selectedCategory = trigger.getAttribute('data-value') || 'all';
+        render();
+      } else if (action === 'timer') {
+        ui.selectedTimer = Number(trigger.getAttribute('data-value') || 0);
+        render();
+      } else if (action === 'toggle-bot') {
+        ui.includeBot = !ui.includeBot;
+        render();
+      } else if (action === 'create-room') {
+        const name = ui.playerName.trim() || 'Player 1';
+        ui.playerName = name;
+        sessionStorage.setItem('wordchain_name', name);
+
+        const room = await createRoom({
+          hostName: name,
+          category: ui.selectedCategory,
+          turnSeconds: ui.selectedTimer,
+          includeBot: ui.includeBot
+        });
+
+        ui.room = room;
+        ui.view = 'room';
+        ui.wordInput = '';
+        ui.sentenceInput = '';
+        ui.banner = null;
+
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set('room', room.code);
+        window.history.replaceState({}, '', nextUrl.toString());
+
+        subscribeToRoom(room.code, (updatedRoom) => {
+          ui.room = updatedRoom;
+          render();
+        });
+        render();
+      } else if (action === 'join-room') {
+        const name = ui.playerName.trim() || 'Player 2';
+        ui.playerName = name;
+        sessionStorage.setItem('wordchain_name', name);
+
+        const res = await joinRoom(ui.joinCode, name);
+        if (res.error) {
+          ui.banner = { tone: 'error', text: res.error };
+          render();
+          return;
+        }
+
+        ui.room = res.room;
+        ui.view = 'room';
+        ui.wordInput = '';
+        ui.sentenceInput = '';
+        ui.banner = null;
+
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set('room', res.room.code);
+        window.history.replaceState({}, '', nextUrl.toString());
+
+        subscribeToRoom(res.room.code, (updatedRoom) => {
+          ui.room = updatedRoom;
+          render();
+        });
+        render();
+      } else if (action === 'leave-room') {
+        if (activeUnsubscribe) {
+          activeUnsubscribe();
+          activeUnsubscribe = null;
+        }
+        ui.view = 'lobby';
+        ui.banner = null;
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.delete('room');
+        window.history.replaceState({}, '', nextUrl.toString());
+        render();
+      } else if (action === 'copy-code') {
+        if (ui.room) copyToClipboard(ui.room.code, 'code');
+      } else if (action === 'copy-invite') {
+        if (ui.room) copyToClipboard(getInviteLink(ui.room.code), 'invite');
+      } else if (action === 'add-bot') {
+        if (ui.room) await addBotPlayer(ui.room.code);
+      } else if (action === 'pass-turn') {
+        if (ui.room) {
+          await passTurn(ui.room.code, getClientId());
+          ui.wordInput = '';
+          ui.sentenceInput = '';
+          ui.banner = null;
+          render();
+        }
+      } else if (action === 'next-round') {
+        if (ui.room) {
+          await startNextRound(ui.room.code);
+          ui.wordInput = '';
+          ui.sentenceInput = '';
+          ui.banner = null;
+          render();
+        }
+      }
+    });
+
+    // Periodic clock & bot turn orchestrator
+    let botBusy = false;
+    setInterval(async () => {
+      if (ui.view !== 'room' || !ui.room) return;
+      const room = ui.room;
+      const myId = getClientId();
+
+      if (room.status === 'playing' && room.turnSeconds > 0 && room.turnDeadline) {
+        const left = Math.max(0, Math.ceil((room.turnDeadline - Date.now()) / 1000));
+        ui.secondsLeft = left;
+
+        const activeTurn = room.players[room.turnIndex];
+        const ownsClock =
+          activeTurn &&
+          (activeTurn.id === myId || (activeTurn.isBot && room.hostId === myId));
+
+        if (left === 0 && ownsClock) {
+          const copy = JSON.parse(JSON.stringify(room));
+          eliminateCurrentPlayer(
+            copy,
+            `Time ran out for ${activeTurn.name} in Round ${copy.roundNumber}!`
+          );
+          await persistRoom(copy);
+        }
+      } else {
+        ui.secondsLeft = null;
+      }
+
+      if (room.status === 'playing' && !botBusy && room.hostId === myId) {
+        const activeTurn = room.players[room.turnIndex];
+        if (activeTurn && activeTurn.isBot && !activeTurn.eliminated) {
+          botBusy = true;
+          setTimeout(async () => {
+            try {
+              const latest = await fetchRoomOnce(room.code);
+              if (!latest || latest.status !== 'playing') return;
+              const turnPlayer = latest.players[latest.turnIndex];
+              if (!turnPlayer || !turnPlayer.isBot || turnPlayer.eliminated) return;
+
+              const botMove = pickBotMove(latest);
+              if (botMove) {
+                await submitTurnMove(latest.code, turnPlayer.id, botMove.word, botMove.sentence);
+              } else {
+                const copy = JSON.parse(JSON.stringify(latest));
+                eliminateCurrentPlayer(
+                  copy,
+                  `${turnPlayer.name} couldn't find a new "${(copy.requiredLetter || '').toUpperCase()}" word and dropped out!`
+                );
+                await persistRoom(copy);
+              }
+            } finally {
+              botBusy = false;
+            }
+          }, 1150);
+        }
+      }
+
+      render();
+    }, 500);
+
+    // Boot
+    (async function boot() {
+      await initMultiplayerBackend();
+      render();
+    })();
+  </script>
+</body>
+</html>
