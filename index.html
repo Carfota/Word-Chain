@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Word Chain — Letterpress &amp; Sentence Challenge</title>
@@ -107,12 +108,24 @@
   <div id="app" class="min-h-screen flex flex-col"></div>
 
   <script>
-    // =========================================================================
-    // 1. MULTIPLAYER BACKEND (LOCALSTORAGE + BROADCASTCHANNEL / OPTIONAL FIREBASE)
+// =========================================================================
+    // 1. CROSS-DEVICE MULTIPLAYER BACKEND (PEERJS WEBRTC + LOCAL FALLBACK)
     // =========================================================================
     const STORAGE_PREFIX = 'wordchain_room_v2_';
+    const PEER_NAMESPACE = 'wc-letterpress-v2-';
+
     let broadcastChannel = null;
     let activeUnsubscribe = null;
+    let roomSubscriberCallback = null;
+    let activeSubscribedCode = null;
+
+    // WebRTC State
+    let rtcPeer = null;
+    let rtcRole = null; // 'host' | 'guest'
+    let rtcRoomCode = null;
+    let hostConnections = new Map(); // peerId -> DataConnection
+    let guestConnection = null;
+    let roomMemoryCache = new Map(); // code -> room object
 
     function getClientId() {
       let id = sessionStorage.getItem('wordchain_client_id');
@@ -129,37 +142,267 @@
       }
     }
 
-    async function persistRoom(room) {
+    function cleanupRtc() {
+      hostConnections.forEach((conn) => {
+        try { conn.close(); } catch (_) {}
+      });
+      hostConnections.clear();
+
+      if (guestConnection) {
+        try { guestConnection.close(); } catch (_) {}
+        guestConnection = null;
+      }
+
+      if (rtcPeer) {
+        try { rtcPeer.destroy(); } catch (_) {}
+        rtcPeer = null;
+      }
+
+      rtcRole = null;
+      rtcRoomCode = null;
+    }
+
+    function saveRoomLocally(room) {
       if (!room || !room.code) return;
-      room.updatedAt = Date.now();
-      const key = STORAGE_PREFIX + room.code.toUpperCase();
-      const serialized = JSON.stringify(room);
-      localStorage.setItem(key, serialized);
+      const code = room.code.toUpperCase();
+      const clone = JSON.parse(JSON.stringify(room));
+      roomMemoryCache.set(code, clone);
+
+      const serialized = JSON.stringify(clone);
+      try {
+        localStorage.setItem(STORAGE_PREFIX + code, serialized);
+      } catch (_) {}
 
       if (broadcastChannel) {
         broadcastChannel.postMessage({
           type: 'ROOM_UPDATED',
-          code: room.code.toUpperCase(),
-          room
+          code,
+          room: clone
         });
       }
 
-      // Notify same-tab subscriber immediately
-      if (typeof window.__onSameTabRoomUpdate === 'function') {
-        window.__onSameTabRoomUpdate(room.code.toUpperCase(), JSON.parse(serialized));
+      if (activeSubscribedCode === code && typeof roomSubscriberCallback === 'function') {
+        roomSubscriberCallback(JSON.parse(serialized));
+      }
+    }
+
+    function broadcastFromHost(room) {
+      const payload = { type: 'ROOM_SYNC', room };
+      hostConnections.forEach((conn, peerId) => {
+        if (conn && conn.open) {
+          try {
+            conn.send(payload);
+          } catch (_) {}
+        } else {
+          hostConnections.delete(peerId);
+        }
+      });
+    }
+
+    // Host opens a public WebRTC endpoint derived from the 6-char room code
+    function startHostPeer(code) {
+      return new Promise((resolve) => {
+        if (typeof Peer === 'undefined') {
+          resolve(false);
+          return;
+        }
+
+        cleanupRtc();
+        const cleanCode = code.toUpperCase();
+        const hostPeerId = PEER_NAMESPACE + cleanCode;
+
+        const peer = new Peer(hostPeerId, {
+          debug: 0,
+          config: {
+            iceServers: [
+              { urls: 'stun:stun.l.google.com:19302' },
+              { urls: 'stun:global.stun.twilio.com:3478' }
+            ]
+          }
+        });
+
+        let settled = false;
+        const finish = (ok) => {
+          if (!settled) {
+            settled = true;
+            resolve(ok);
+          }
+        };
+
+        const timeout = setTimeout(() => finish(false), 5500);
+
+        peer.on('open', () => {
+          clearTimeout(timeout);
+          rtcPeer = peer;
+          rtcRole = 'host';
+          rtcRoomCode = cleanCode;
+          finish(true);
+        });
+
+        peer.on('connection', (conn) => {
+          conn.on('open', () => {
+            hostConnections.set(conn.peer, conn);
+            const current = roomMemoryCache.get(cleanCode);
+            if (current) {
+              conn.send({ type: 'ROOM_SYNC', room: current });
+            }
+          });
+
+          conn.on('data', (msg) => {
+            if (!msg || typeof msg !== 'object') return;
+
+            if (msg.type === 'REQUEST_STATE') {
+              const current = roomMemoryCache.get(cleanCode);
+              if (current) {
+                conn.send({ type: 'ROOM_SYNC', room: current });
+              }
+            } else if (msg.type === 'PUSH_ROOM_UPDATE' && msg.room) {
+              msg.room.updatedAt = Date.now();
+              saveRoomLocally(msg.room);
+              broadcastFromHost(msg.room);
+            }
+          });
+
+          conn.on('close', () => hostConnections.delete(conn.peer));
+          conn.on('error', () => hostConnections.delete(conn.peer));
+        });
+
+        peer.on('error', () => {
+          clearTimeout(timeout);
+          finish(false);
+        });
+      });
+    }
+
+    // Mobile / remote guest connects to the Host's room code over WebRTC
+    function connectGuestToHost(rawCode) {
+      const code = (rawCode || '').trim().toUpperCase();
+      return new Promise((resolve) => {
+        if (typeof Peer === 'undefined' || !code) {
+          resolve(null);
+          return;
+        }
+
+        // Reuse existing live connection if already connected to this code
+        if (
+          rtcRole === 'guest' &&
+          rtcRoomCode === code &&
+          guestConnection &&
+          guestConnection.open &&
+          roomMemoryCache.has(code)
+        ) {
+          resolve(JSON.parse(JSON.stringify(roomMemoryCache.get(code))));
+          return;
+        }
+
+        cleanupRtc();
+
+        const peer = new Peer({
+          debug: 0,
+          config: {
+            iceServers: [
+              { urls: 'stun:stun.l.google.com:19302' },
+              { urls: 'stun:global.stun.twilio.com:3478' }
+            ]
+          }
+        });
+
+        let settled = false;
+        const finish = (roomOrNull) => {
+          if (!settled) {
+            settled = true;
+            resolve(roomOrNull);
+          }
+        };
+
+        const timeout = setTimeout(() => {
+          cleanupRtc();
+          finish(null);
+        }, 7500);
+
+        peer.on('open', () => {
+          rtcPeer = peer;
+          rtcRole = 'guest';
+          rtcRoomCode = code;
+
+          const conn = peer.connect(PEER_NAMESPACE + code, { reliable: true });
+          guestConnection = conn;
+
+          conn.on('open', () => {
+            conn.send({ type: 'REQUEST_STATE' });
+          });
+
+          conn.on('data', (msg) => {
+            if (msg && msg.type === 'ROOM_SYNC' && msg.room) {
+              clearTimeout(timeout);
+              saveRoomLocally(msg.room);
+              finish(JSON.parse(JSON.stringify(msg.room)));
+            }
+          });
+
+          conn.on('error', () => {
+            clearTimeout(timeout);
+            cleanupRtc();
+            finish(null);
+          });
+
+          conn.on('close', () => {
+            if (!settled) {
+              clearTimeout(timeout);
+              finish(null);
+            }
+          });
+        });
+
+        peer.on('error', () => {
+          clearTimeout(timeout);
+          cleanupRtc();
+          finish(null);
+        });
+      });
+    }
+
+    async function persistRoom(room) {
+      if (!room || !room.code) return;
+      const code = room.code.toUpperCase();
+      room.updatedAt = Date.now();
+
+      // If this client is the room creator and hasn't registered a host peer yet, open it now
+      if (room.hostId === getClientId() && (rtcRole !== 'host' || rtcRoomCode !== code)) {
+        await startHostPeer(code);
+      }
+
+      saveRoomLocally(room);
+
+      if (rtcRole === 'host' && rtcRoomCode === code) {
+        broadcastFromHost(room);
+      } else if (rtcRole === 'guest' && rtcRoomCode === code && guestConnection && guestConnection.open) {
+        guestConnection.send({ type: 'PUSH_ROOM_UPDATE', room });
       }
     }
 
     async function fetchRoomOnce(rawCode) {
       const code = (rawCode || '').trim().toUpperCase();
       if (!code) return null;
-      const raw = localStorage.getItem(STORAGE_PREFIX + code);
-      if (!raw) return null;
-      try {
-        return JSON.parse(raw);
-      } catch (_) {
-        return null;
+
+      // 1. Check in-memory cache first (active host or connected guest)
+      if (roomMemoryCache.has(code)) {
+        return JSON.parse(JSON.stringify(roomMemoryCache.get(code)));
       }
+
+      // 2. Check same-device localStorage (for multi-tab testing on same browser)
+      try {
+        const raw = localStorage.getItem(STORAGE_PREFIX + code);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          roomMemoryCache.set(code, parsed);
+          return JSON.parse(raw);
+        }
+      } catch (_) {}
+
+      // 3. Connect across the internet via WebRTC to the host holding this room code
+      const remoteRoom = await connectGuestToHost(code);
+      return remoteRoom;
     }
 
     function subscribeToRoom(rawCode, callback) {
@@ -170,24 +413,23 @@
 
       const code = (rawCode || '').trim().toUpperCase();
       const storageKey = STORAGE_PREFIX + code;
+      activeSubscribedCode = code;
+      roomSubscriberCallback = callback;
 
       const onStorage = (e) => {
         if (e.key === storageKey && e.newValue) {
           try {
-            callback(JSON.parse(e.newValue));
+            const parsed = JSON.parse(e.newValue);
+            roomMemoryCache.set(code, parsed);
+            callback(parsed);
           } catch (_) {}
         }
       };
 
       const onBroadcast = (e) => {
         if (e.data && e.data.type === 'ROOM_UPDATED' && e.data.code === code && e.data.room) {
+          roomMemoryCache.set(code, e.data.room);
           callback(e.data.room);
-        }
-      };
-
-      window.__onSameTabRoomUpdate = (updatedCode, roomCopy) => {
-        if (updatedCode === code) {
-          callback(roomCopy);
         }
       };
 
@@ -201,12 +443,12 @@
         if (broadcastChannel) {
           broadcastChannel.removeEventListener('message', onBroadcast);
         }
-        if (window.__onSameTabRoomUpdate) {
-          window.__onSameTabRoomUpdate = null;
-        }
+        activeSubscribedCode = null;
+        roomSubscriberCallback = null;
       };
     }
-
+    
+    
     // =========================================================================
     // 2. CATEGORIES, WORD VALIDATION & SENTENCE CHALLENGE RULES
     // =========================================================================
