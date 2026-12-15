@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Word Chain — Letterpress &amp; Sentence Challenge</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -108,18 +108,24 @@
   <div id="app" class="min-h-screen flex flex-col"></div>
 
   <script>
-// =========================================================================
+    // =========================================================================
     // 1. CROSS-DEVICE MULTIPLAYER BACKEND (PEERJS WEBRTC + LOCAL FALLBACK)
     // =========================================================================
     const STORAGE_PREFIX = 'wordchain_room_v2_';
     const PEER_NAMESPACE = 'wc-letterpress-v2-';
+
+    const ICE_SERVERS = [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:global.stun.twilio.com:3478' }
+    ];
 
     let broadcastChannel = null;
     let activeUnsubscribe = null;
     let roomSubscriberCallback = null;
     let activeSubscribedCode = null;
 
-    // WebRTC State
+    // WebRTC Peer State
     let rtcPeer = null;
     let rtcRole = null; // 'host' | 'guest'
     let rtcRoomCode = null;
@@ -199,7 +205,6 @@
       });
     }
 
-    // Host opens a public WebRTC endpoint derived from the 6-char room code
     function startHostPeer(code) {
       return new Promise((resolve) => {
         if (typeof Peer === 'undefined') {
@@ -213,12 +218,7 @@
 
         const peer = new Peer(hostPeerId, {
           debug: 0,
-          config: {
-            iceServers: [
-              { urls: 'stun:stun.l.google.com:19302' },
-              { urls: 'stun:global.stun.twilio.com:3478' }
-            ]
-          }
+          config: { iceServers: ICE_SERVERS }
         });
 
         let settled = false;
@@ -229,7 +229,7 @@
           }
         };
 
-        const timeout = setTimeout(() => finish(false), 5500);
+        const timeout = setTimeout(() => finish(false), 6000);
 
         peer.on('open', () => {
           clearTimeout(timeout);
@@ -267,6 +267,12 @@
           conn.on('error', () => hostConnections.delete(conn.peer));
         });
 
+        peer.on('disconnected', () => {
+          try {
+            if (rtcPeer && !rtcPeer.destroyed) rtcPeer.reconnect();
+          } catch (_) {}
+        });
+
         peer.on('error', () => {
           clearTimeout(timeout);
           finish(false);
@@ -274,7 +280,6 @@
       });
     }
 
-    // Mobile / remote guest connects to the Host's room code over WebRTC
     function connectGuestToHost(rawCode) {
       const code = (rawCode || '').trim().toUpperCase();
       return new Promise((resolve) => {
@@ -283,7 +288,6 @@
           return;
         }
 
-        // Reuse existing live connection if already connected to this code
         if (
           rtcRole === 'guest' &&
           rtcRoomCode === code &&
@@ -299,12 +303,7 @@
 
         const peer = new Peer({
           debug: 0,
-          config: {
-            iceServers: [
-              { urls: 'stun:stun.l.google.com:19302' },
-              { urls: 'stun:global.stun.twilio.com:3478' }
-            ]
-          }
+          config: { iceServers: ICE_SERVERS }
         });
 
         let settled = false;
@@ -318,7 +317,7 @@
         const timeout = setTimeout(() => {
           cleanupRtc();
           finish(null);
-        }, 7500);
+        }, 8500);
 
         peer.on('open', () => {
           rtcPeer = peer;
@@ -367,7 +366,6 @@
       const code = room.code.toUpperCase();
       room.updatedAt = Date.now();
 
-      // If this client is the room creator and hasn't registered a host peer yet, open it now
       if (room.hostId === getClientId() && (rtcRole !== 'host' || rtcRoomCode !== code)) {
         await startHostPeer(code);
       }
@@ -385,12 +383,12 @@
       const code = (rawCode || '').trim().toUpperCase();
       if (!code) return null;
 
-      // 1. Check in-memory cache first (active host or connected guest)
+      // 1. Active in-memory session (host or connected guest)
       if (roomMemoryCache.has(code)) {
         return JSON.parse(JSON.stringify(roomMemoryCache.get(code)));
       }
 
-      // 2. Check same-device localStorage (for multi-tab testing on same browser)
+      // 2. Same-device multi-tab localStorage check
       try {
         const raw = localStorage.getItem(STORAGE_PREFIX + code);
         if (raw) {
@@ -400,9 +398,8 @@
         }
       } catch (_) {}
 
-      // 3. Connect across the internet via WebRTC to the host holding this room code
-      const remoteRoom = await connectGuestToHost(code);
-      return remoteRoom;
+      // 3. Cross-device WebRTC lookup to Host
+      return await connectGuestToHost(code);
     }
 
     function subscribeToRoom(rawCode, callback) {
@@ -447,8 +444,7 @@
         roomSubscriberCallback = null;
       };
     }
-    
-    
+
     // =========================================================================
     // 2. CATEGORIES, WORD VALIDATION & SENTENCE CHALLENGE RULES
     // =========================================================================
@@ -1029,7 +1025,7 @@
           room.hardStartLetter = null;
           room.hardEndLetter = null;
           room.turnIndex = 0;
-          room.turnDeadline = null; // Pause turn timer until both letters are picked
+          room.turnDeadline = null;
         } else {
           room.turnIndex = findNextActiveIndex(room, room.turnIndex);
           room.turnDeadline = room.turnSeconds > 0 ? Date.now() + room.turnSeconds * 1000 : null;
@@ -1111,7 +1107,6 @@
         status: 'playing',
         roundNumber: 1,
         turnIndex: 0,
-        // Pause timer during Hard Mode letter selection; start immediately only in Standard mode
         turnDeadline: !isHard && secs > 0 ? Date.now() + secs * 1000 : null,
         requiredLetter: null,
         usedWords: [],
@@ -1134,12 +1129,14 @@
     async function joinRoom(rawCode, rawName) {
       const code = (rawCode || '').trim().toUpperCase();
       if (!code || code.length < 4) {
-        return { error: 'Enter a valid room code to join your friends.' };
+        return { error: 'Enter a valid 6-character room code to join your friends.' };
       }
 
       const existingRoom = await fetchRoomOnce(code);
       if (!existingRoom) {
-        return { error: `Room "${code}" wasn't found. Double-check the code or create a new room.` };
+        return {
+          error: `Room "${code}" wasn't found. Make sure the host's room tab is still open and check the code.`
+        };
       }
 
       const myId = getClientId();
@@ -1287,7 +1284,7 @@
           room.hardStartLetter = null;
           room.hardEndLetter = null;
           room.turnIndex = 0;
-          room.turnDeadline = null; // Pause timer until next round's letters are picked
+          room.turnDeadline = null;
           const nextPicker = getHardModePickers(room).startPicker;
           room.lastEvent += ` Round ${room.roundNumber}: ${nextPicker?.name || 'Player 1'} picks START letter.`;
         }
@@ -1346,7 +1343,7 @@
         room.hardStartLetter = null;
         room.hardEndLetter = null;
         room.turnIndex = 0;
-        room.turnDeadline = null; // Wait until 'word_battle' to start turn clock
+        room.turnDeadline = null;
         const firstPicker = getHardModePickers(room).startPicker;
         room.lastEvent = `New 1v1 Hard Mode match (Round ${room.roundNumber})! ${firstPicker?.name || 'Player 1'} picks the START letter.`;
       } else {
@@ -1485,7 +1482,8 @@
       copiedCode: false,
       copiedInvite: false,
       secondsLeft: null,
-      isSubmitting: false
+      isSubmitting: false,
+      isConnectingLobby: false
     };
 
     function escapeHtml(value) {
@@ -1622,9 +1620,10 @@
                 id="lobbyName"
                 type="text"
                 maxlength="24"
+                ${ui.isConnectingLobby ? 'disabled' : ''}
                 value="${escapeHtml(ui.playerName)}"
                 placeholder="Enter your name (e.g., Maya)"
-                class="w-full px-4 py-3.5 rounded-2xl border border-hairline bg-parchment text-charcoal font-medium text-base focus:outline-none focus:ring-2 focus:ring-emeraldPress/30 focus:border-emeraldPress"
+                class="w-full px-4 py-3.5 rounded-2xl border border-hairline bg-parchment text-charcoal font-medium text-base disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-emeraldPress/30 focus:border-emeraldPress"
               />
             </div>
 
@@ -1633,7 +1632,8 @@
                 type="button"
                 data-action="tab"
                 data-tab="create"
-                class="py-3 px-4 rounded-xl text-sm font-bold transition cursor-pointer ${
+                ${ui.isConnectingLobby ? 'disabled' : ''}
+                class="py-3 px-4 rounded-xl text-sm font-bold transition cursor-pointer disabled:opacity-60 ${
                   isCreate ? 'bg-charcoal text-white shadow-sm' : 'text-charcoalMuted hover:text-charcoal'
                 }"
               >
@@ -1643,7 +1643,8 @@
                 type="button"
                 data-action="tab"
                 data-tab="join"
-                class="py-3 px-4 rounded-xl text-sm font-bold transition cursor-pointer ${
+                ${ui.isConnectingLobby ? 'disabled' : ''}
+                class="py-3 px-4 rounded-xl text-sm font-bold transition cursor-pointer disabled:opacity-60 ${
                   !isCreate ? 'bg-charcoal text-white shadow-sm' : 'text-charcoalMuted hover:text-charcoal'
                 }"
               >
@@ -1664,6 +1665,7 @@
                       type="button"
                       data-action="mode"
                       data-value="standard"
+                      ${ui.isConnectingLobby ? 'disabled' : ''}
                       class="press-btn text-left p-4 rounded-2xl border cursor-pointer ${
                         !isHardSelected
                           ? 'bg-emeraldSoft border-emeraldPress text-charcoal ring-2 ring-emeraldPress/20'
@@ -1683,6 +1685,7 @@
                       type="button"
                       data-action="mode"
                       data-value="hard"
+                      ${ui.isConnectingLobby ? 'disabled' : ''}
                       class="press-btn text-left p-4 rounded-2xl border cursor-pointer ${
                         isHardSelected
                           ? 'bg-crimsonSoft border-crimsonPress text-charcoal ring-2 ring-crimsonPress/20'
@@ -1719,6 +1722,7 @@
                         type="button"
                         data-action="sentence-mode"
                         data-value="false"
+                        ${ui.isConnectingLobby ? 'disabled' : ''}
                         class="press-btn px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer ${
                           !ui.requireSentence
                             ? 'bg-emeraldPress text-white border-emeraldPress'
@@ -1731,6 +1735,7 @@
                         type="button"
                         data-action="sentence-mode"
                         data-value="true"
+                        ${ui.isConnectingLobby ? 'disabled' : ''}
                         class="press-btn px-3.5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer ${
                           ui.requireSentence
                             ? 'bg-charcoal text-white border-charcoal'
@@ -1756,6 +1761,7 @@
                             type="button"
                             data-action="category"
                             data-value="${key}"
+                            ${ui.isConnectingLobby ? 'disabled' : ''}
                             class="press-btn text-left p-3.5 rounded-2xl border cursor-pointer ${
                               selected
                                 ? 'bg-emeraldSoft border-emeraldPress text-charcoal ring-2 ring-emeraldPress/20'
@@ -1790,6 +1796,7 @@
                               type="button"
                               data-action="timer"
                               data-value="${opt.secs}"
+                              ${ui.isConnectingLobby ? 'disabled' : ''}
                               class="press-btn py-2.5 px-2 rounded-xl border text-xs font-bold cursor-pointer ${
                                 active
                                   ? 'bg-charcoal text-white border-charcoal'
@@ -1825,6 +1832,7 @@
                                 data-action="hard-goal"
                                 data-score="${opt.score}"
                                 data-strikes="${opt.strikes}"
+                                ${ui.isConnectingLobby ? 'disabled' : ''}
                                 class="press-btn py-2.5 px-2 rounded-xl border text-xs font-bold cursor-pointer ${
                                   active
                                     ? 'bg-crimsonPress text-white border-crimsonPress'
@@ -1847,6 +1855,7 @@
                       <button
                         type="button"
                         data-action="toggle-bot"
+                        ${ui.isConnectingLobby ? 'disabled' : ''}
                         class="press-btn w-full py-2.5 px-4 rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-between cursor-pointer ${
                           ui.includeBot
                             ? 'bg-amberSoft border-amberPress text-charcoal'
@@ -1882,6 +1891,7 @@
                         type="button"
                         data-action="hard-cadence"
                         data-value="alternate"
+                        ${ui.isConnectingLobby ? 'disabled' : ''}
                         class="press-btn px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
                           ui.hardCadence === 'alternate'
                             ? 'bg-charcoal text-white border-charcoal'
@@ -1894,6 +1904,7 @@
                         type="button"
                         data-action="hard-cadence"
                         data-value="fixed"
+                        ${ui.isConnectingLobby ? 'disabled' : ''}
                         class="press-btn px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
                           ui.hardCadence === 'fixed'
                             ? 'bg-charcoal text-white border-charcoal'
@@ -1911,11 +1922,18 @@
                 <button
                   type="button"
                   data-action="create-room"
+                  ${ui.isConnectingLobby ? 'disabled' : ''}
                   class="press-btn w-full py-4 px-6 rounded-2xl ${
                     isHardSelected ? 'bg-crimsonPress hover:bg-[#B91C1C]' : 'bg-emeraldPress hover:bg-[#0B5744]'
-                  } text-white font-bold text-base shadow-tileEmerald cursor-pointer"
+                  } disabled:bg-[#C8C0B4] disabled:cursor-wait text-white font-bold text-base shadow-tileEmerald cursor-pointer"
                 >
-                  ${isHardSelected ? 'Open HARD MODE (1v1) Room' : 'Create Room & Start Chain'}
+                  ${
+                    ui.isConnectingLobby
+                      ? 'Opening Live Room...'
+                      : isHardSelected
+                      ? 'Open HARD MODE (1v1) Room'
+                      : 'Create Room & Start Chain'
+                  }
                 </button>
               </div>
             `
@@ -1929,17 +1947,19 @@
                     id="joinCodeField"
                     type="text"
                     maxlength="6"
+                    ${ui.isConnectingLobby ? 'disabled' : ''}
                     value="${escapeHtml(ui.joinCode)}"
                     placeholder="ABC123"
-                    class="w-full px-4 py-4 rounded-2xl border border-hairline bg-parchment text-charcoal font-mono text-2xl font-bold tracking-[0.28em] uppercase text-center focus:outline-none focus:ring-2 focus:ring-emeraldPress/30 focus:border-emeraldPress"
+                    class="w-full px-4 py-4 rounded-2xl border border-hairline bg-parchment text-charcoal font-mono text-2xl font-bold tracking-[0.28em] uppercase text-center disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-emeraldPress/30 focus:border-emeraldPress"
                   />
                 </div>
                 <button
                   type="button"
                   data-action="join-room"
-                  class="press-btn w-full py-4 px-6 rounded-2xl bg-emeraldPress hover:bg-[#0B5744] text-white font-bold text-base shadow-tileEmerald cursor-pointer"
+                  ${ui.isConnectingLobby ? 'disabled' : ''}
+                  class="press-btn w-full py-4 px-6 rounded-2xl bg-emeraldPress hover:bg-[#0B5744] disabled:bg-[#C8C0B4] disabled:cursor-wait text-white font-bold text-base shadow-tileEmerald cursor-pointer"
                 >
-                  Join Room
+                  ${ui.isConnectingLobby ? 'Connecting to Room...' : 'Join Room'}
                 </button>
               </div>
             `
@@ -2695,7 +2715,7 @@
 
     document.addEventListener('click', async (e) => {
       const trigger = e.target.closest('[data-action]');
-      if (!trigger) return;
+      if (!trigger || trigger.disabled) return;
       const action = trigger.getAttribute('data-action');
 
       if (action === 'tab') {
@@ -2725,37 +2745,81 @@
         ui.includeBot = !ui.includeBot;
         render();
       } else if (action === 'create-room') {
+        if (ui.isConnectingLobby) return;
         const name = ui.playerName.trim() || 'Player 1';
         ui.playerName = name;
         sessionStorage.setItem('wordchain_name', name);
 
-        const room = await createRoom({
-          hostName: name,
-          gameMode: ui.gameMode,
-          requireSentence: ui.requireSentence,
-          category: ui.selectedCategory,
-          turnSeconds: ui.selectedTimer,
-          targetScore: ui.targetScore,
-          maxStrikes: ui.maxStrikes,
-          hardCadence: ui.hardCadence,
-          includeBot: ui.includeBot
-        });
-
-        ui.room = room;
-        ui.view = 'room';
-        ui.wordInput = '';
-        ui.sentenceInput = '';
+        ui.isConnectingLobby = true;
         ui.banner = null;
-
-        const nextUrl = new URL(window.location.href);
-        nextUrl.searchParams.set('room', room.code);
-        window.history.replaceState({}, '', nextUrl.toString());
-
-        subscribeToRoom(room.code, (updatedRoom) => {
-          ui.room = updatedRoom;
-          render();
-        });
         render();
+
+        try {
+          const room = await createRoom({
+            hostName: name,
+            gameMode: ui.gameMode,
+            requireSentence: ui.requireSentence,
+            category: ui.selectedCategory,
+            turnSeconds: ui.selectedTimer,
+            targetScore: ui.targetScore,
+            maxStrikes: ui.maxStrikes,
+            hardCadence: ui.hardCadence,
+            includeBot: ui.includeBot
+          });
+
+          ui.room = room;
+          ui.view = 'room';
+          ui.wordInput = '';
+          ui.sentenceInput = '';
+          ui.banner = null;
+
+          const nextUrl = new URL(window.location.href);
+          nextUrl.searchParams.set('room', room.code);
+          window.history.replaceState({}, '', nextUrl.toString());
+
+          subscribeToRoom(room.code, (updatedRoom) => {
+            ui.room = updatedRoom;
+            render();
+          });
+        } finally {
+          ui.isConnectingLobby = false;
+          render();
+        }
+      } else if (action === 'join-room') {
+        if (ui.isConnectingLobby) return;
+        const name = ui.playerName.trim() || 'Player 2';
+        ui.playerName = name;
+        sessionStorage.setItem('wordchain_name', name);
+
+        ui.isConnectingLobby = true;
+        ui.banner = null;
+        render();
+
+        try {
+          const res = await joinRoom(ui.joinCode, name);
+          if (res.error) {
+            ui.banner = { tone: 'error', text: res.error };
+            return;
+          }
+
+          ui.room = res.room;
+          ui.view = 'room';
+          ui.wordInput = '';
+          ui.sentenceInput = '';
+          ui.banner = null;
+
+          const nextUrl = new URL(window.location.href);
+          nextUrl.searchParams.set('room', res.room.code);
+          window.history.replaceState({}, '', nextUrl.toString());
+
+          subscribeToRoom(res.room.code, (updatedRoom) => {
+            ui.room = updatedRoom;
+            render();
+          });
+        } finally {
+          ui.isConnectingLobby = false;
+          render();
+        }
       } else if (action === 'pick-letter') {
         if (ui.room) {
           const letter = trigger.getAttribute('data-letter');
@@ -2776,38 +2840,12 @@
           ui.banner = null;
           render();
         }
-      } else if (action === 'join-room') {
-        const name = ui.playerName.trim() || 'Player 2';
-        ui.playerName = name;
-        sessionStorage.setItem('wordchain_name', name);
-
-        const res = await joinRoom(ui.joinCode, name);
-        if (res.error) {
-          ui.banner = { tone: 'error', text: res.error };
-          render();
-          return;
-        }
-
-        ui.room = res.room;
-        ui.view = 'room';
-        ui.wordInput = '';
-        ui.sentenceInput = '';
-        ui.banner = null;
-
-        const nextUrl = new URL(window.location.href);
-        nextUrl.searchParams.set('room', res.room.code);
-        window.history.replaceState({}, '', nextUrl.toString());
-
-        subscribeToRoom(res.room.code, (updatedRoom) => {
-          ui.room = updatedRoom;
-          render();
-        });
-        render();
       } else if (action === 'leave-room') {
         if (activeUnsubscribe) {
           activeUnsubscribe();
           activeUnsubscribe = null;
         }
+        cleanupRtc();
         ui.view = 'lobby';
         ui.room = null;
         ui.banner = null;
