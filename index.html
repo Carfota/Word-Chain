@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Word Chain — Letterpress &amp; Sentence Challenge</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -51,6 +51,7 @@
       color: #1F1D1A;
       font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
       -webkit-font-smoothing: antialiased;
+      touch-action: manipulation;
     }
 
     .press-btn {
@@ -107,20 +108,20 @@
   <div id="app" class="min-h-screen flex flex-col"></div>
 
   <script>
-const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.firebasedatabase.app/';
+    // =========================================================================
+    // 1. CLOUD MULTIPLAYER BACKEND (FIREBASE REALTIME DB OVER HTTPS + SSE)
+    // =========================================================================
+    const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.firebasedatabase.app';
+    const STORAGE_PREFIX = 'wordchain_room_v3_';
 
-    const STORAGE_PREFIX = 'wordchain_room_v2_';
     let activeUnsubscribe = null;
-
-    function isCloudConfigured() {
-      return (
-        FIREBASE_DB_URL &&
-        FIREBASE_DB_URL.startsWith('https://') &&
-        !FIREBASE_DB_URL.includes('YOUR-PROJECT-ID')
-      );
-    }
+    let activeSubscribedCode = null;
+    let roomSubscriberCallback = null;
+    let cloudHealthy = true;
 
     function getClientId() {
+      // Use sessionStorage so two tabs/windows in the same browser act as distinct players,
+      // while surviving page refreshes on mobile browsers.
       let id = sessionStorage.getItem('wordchain_client_id');
       if (!id) {
         id = 'p_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -129,62 +130,109 @@ const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.fire
       return id;
     }
 
-    async function initMultiplayerBackend() {
-      if (!isCloudConfigured()) {
-        console.warn('Firebase URL not set yet! Falling back to local-only mode.');
-      }
+    function normalizeRoomPayload(data) {
+      if (!data || typeof data !== 'object' || !data.code) return null;
+      // Firebase strips empty arrays ([]), so restore array structures reliably
+      data.usedWords = Array.isArray(data.usedWords)
+        ? data.usedWords
+        : data.usedWords && typeof data.usedWords === 'object'
+        ? Object.values(data.usedWords)
+        : [];
+      data.players = Array.isArray(data.players)
+        ? data.players
+        : data.players && typeof data.players === 'object'
+        ? Object.values(data.players)
+        : [];
+      return data;
     }
 
-    function cleanupRtc() {
-      // Kept so your existing leave-room handler doesn't throw an error
+    async function initMultiplayerBackend() {
+      // Quick connectivity check on boot
+      try {
+        const probe = await fetch(`${FIREBASE_DB_URL}/_ping.json`, { method: 'GET', cache: 'no-store' });
+        cloudHealthy = probe.status !== 401 && probe.status !== 403;
+      } catch (_) {
+        cloudHealthy = false;
+      }
     }
 
     async function persistRoom(room) {
       if (!room || !room.code) return;
       const code = room.code.trim().toUpperCase();
+      room.code = code;
       room.updatedAt = Date.now();
 
-      // Always keep a local copy for instant UI responsiveness
+      const normalized = normalizeRoomPayload(JSON.parse(JSON.stringify(room)));
+
+      // Save local cache copy
       try {
-        localStorage.setItem(STORAGE_PREFIX + code, JSON.stringify(room));
+        localStorage.setItem(STORAGE_PREFIX + code, JSON.stringify(normalized));
       } catch (_) {}
 
-      if (isCloudConfigured()) {
-        await fetch(`${FIREBASE_DB_URL}/rooms/${code}.json`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(room)
-        });
+      // Push immediately to same-tab subscriber so UI updates instantaneously
+      if (activeSubscribedCode === code && typeof roomSubscriberCallback === 'function') {
+        roomSubscriberCallback(JSON.parse(JSON.stringify(normalized)));
       }
+
+      // Sync to Firebase Realtime Database over standard HTTPS port 443
+      const res = await fetch(`${FIREBASE_DB_URL}/rooms/${code}.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(normalized)
+      });
+
+      if (res.status === 401 || res.status === 403) {
+        cloudHealthy = false;
+        throw new Error('Firebase Database Rules blocked write access. Set Realtime Database Rules to ".read": true, ".write": true.');
+      }
+      if (!res.ok) {
+        throw new Error(`Cloud sync failed (HTTP ${res.status}). Check your internet connection.`);
+      }
+      cloudHealthy = true;
     }
 
     async function fetchRoomOnce(rawCode) {
       const code = (rawCode || '').trim().toUpperCase();
       if (!code) return null;
 
-      if (isCloudConfigured()) {
-        try {
-          const res = await fetch(`${FIREBASE_DB_URL}/rooms/${code}.json`, {
-            cache: 'no-store'
-          });
-          if (res.ok) {
-            const data = await res.json();
-            if (data && data.code) {
-              // Firebase strips empty arrays ([]), so restore usedWords / players safely
-              data.usedWords = data.usedWords || [];
-              data.players = data.players || [];
-              return data;
-            }
-          }
-        } catch (err) {
-          console.error('Cloud fetch error:', err);
+      try {
+        const res = await fetch(`${FIREBASE_DB_URL}/rooms/${code}.json?t=${Date.now()}`, {
+          method: 'GET',
+          cache: 'no-store'
+        });
+
+        if (res.status === 401 || res.status === 403) {
+          cloudHealthy = false;
+          throw new Error('PERMISSION_DENIED');
         }
-        return null;
+
+        if (res.ok) {
+          cloudHealthy = true;
+          const rawData = await res.json();
+          const room = normalizeRoomPayload(rawData);
+          if (room) {
+            try {
+              localStorage.setItem(STORAGE_PREFIX + code, JSON.stringify(room));
+            } catch (_) {}
+            return room;
+          }
+          return null;
+        }
+      } catch (err) {
+        if (err && err.message === 'PERMISSION_DENIED') {
+          throw err;
+        }
+        console.warn('Cloud fetch error, checking local fallback:', err);
       }
 
-      // Fallback if FIREBASE_DB_URL wasn't pasted yet
-      const raw = localStorage.getItem(STORAGE_PREFIX + code);
-      return raw ? JSON.parse(raw) : null;
+      try {
+        const localRaw = localStorage.getItem(STORAGE_PREFIX + code);
+        if (localRaw) {
+          return normalizeRoomPayload(JSON.parse(localRaw));
+        }
+      } catch (_) {}
+
+      return null;
     }
 
     function subscribeToRoom(rawCode, callback) {
@@ -196,70 +244,93 @@ const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.fire
       const code = (rawCode || '').trim().toUpperCase();
       if (!code) return;
 
-      if (isCloudConfigured()) {
-        let stopped = false;
-        let lastUpdatedAt = 0;
+      activeSubscribedCode = code;
+      roomSubscriberCallback = callback;
 
-        const deliver = (roomData) => {
-          if (stopped || !roomData || !roomData.code) return;
-          roomData.usedWords = roomData.usedWords || [];
-          roomData.players = roomData.players || [];
-          if (!roomData.updatedAt || roomData.updatedAt >= lastUpdatedAt) {
-            lastUpdatedAt = roomData.updatedAt || Date.now();
-            callback(roomData);
-          }
-        };
+      let stopped = false;
+      let lastDeliveredStamp = 0;
+      let es = null;
 
-        // 1. Instant Server-Sent Events (SSE) stream over standard HTTPS (port 443)
-        let es = null;
-        if ('EventSource' in window) {
-          es = new EventSource(`${FIREBASE_DB_URL}/rooms/${code}.json`);
-          es.addEventListener('put', (e) => {
-            try {
-              const payload = JSON.parse(e.data);
-              if (payload && payload.path === '/' && payload.data) {
-                deliver(payload.data);
-              } else {
-                // Nested path updated; fetch clean snapshot
-                fetchRoomOnce(code).then(deliver);
-              }
-            } catch (_) {}
-          });
-        }
-
-        // 2. Lightweight 2s backup poll in case mobile Safari/in-app browser pauses SSE
-        const pollTimer = setInterval(async () => {
-          if (stopped) return;
-          const latest = await fetchRoomOnce(code);
-          if (latest && latest.updatedAt > lastUpdatedAt) {
-            deliver(latest);
-          }
-        }, 2000);
-
-        activeUnsubscribe = () => {
-          stopped = true;
-          clearInterval(pollTimer);
-          if (es) {
-            try { es.close(); } catch (_) {}
-          }
-        };
-        return;
-      }
-
-      // Local-only fallback listener
-      const storageKey = STORAGE_PREFIX + code;
-      const onStorage = (e) => {
-        if (e.key === storageKey && e.newValue) {
-          try { callback(JSON.parse(e.newValue)); } catch (_) {}
+      const deliver = (roomObj) => {
+        if (stopped) return;
+        const clean = normalizeRoomPayload(roomObj);
+        if (!clean) return;
+        const stamp = Number(clean.updatedAt) || 0;
+        if (stamp >= lastDeliveredStamp) {
+          lastDeliveredStamp = stamp;
+          try {
+            localStorage.setItem(STORAGE_PREFIX + code, JSON.stringify(clean));
+          } catch (_) {}
+          callback(clean);
         }
       };
-      window.addEventListener('storage', onStorage);
-      activeUnsubscribe = () => window.removeEventListener('storage', onStorage);
+
+      const pullLatest = async () => {
+        if (stopped) return;
+        try {
+          const latest = await fetchRoomOnce(code);
+          if (latest) deliver(latest);
+        } catch (_) {}
+      };
+
+      // 1. Real-time Server-Sent Events (SSE) stream from Firebase
+      const connectSse = () => {
+        if (stopped || !('EventSource' in window)) return;
+        if (es) {
+          try { es.close(); } catch (_) {}
+        }
+        try {
+          es = new EventSource(`${FIREBASE_DB_URL}/rooms/${code}.json`);
+          es.addEventListener('put', (e) => {
+            if (stopped) return;
+            try {
+              const packet = JSON.parse(e.data);
+              if (packet && packet.path === '/' && packet.data) {
+                deliver(packet.data);
+              } else {
+                pullLatest();
+              }
+            } catch (_) {
+              pullLatest();
+            }
+          });
+          es.addEventListener('patch', () => {
+            pullLatest();
+          });
+        } catch (_) {}
+      };
+
+      connectSse();
+
+      // 2. Fast 1.5s backup poll (essential for mobile in-app browsers & iOS background resume)
+      const pollTimer = setInterval(pullLatest, 1500);
+
+      // 3. Re-sync immediately when user switches back from WhatsApp / phone call on mobile
+      const onVisibilityChange = () => {
+        if (!document.hidden && !stopped) {
+          pullLatest();
+          if (!es || es.readyState === 2) {
+            connectSse();
+          }
+        }
+      };
+      document.addEventListener('visibilitychange', onVisibilityChange);
+
+      activeUnsubscribe = () => {
+        stopped = true;
+        clearInterval(pollTimer);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        if (es) {
+          try { es.close(); } catch (_) {}
+          es = null;
+        }
+        if (activeSubscribedCode === code) {
+          activeSubscribedCode = null;
+          roomSubscriberCallback = null;
+        }
+      };
     }
 
-
-
-    
     // =========================================================================
     // 2. CATEGORIES, WORD VALIDATION & SENTENCE CHALLENGE RULES
     // =========================================================================
@@ -942,15 +1013,26 @@ const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.fire
     }
 
     async function joinRoom(rawCode, rawName) {
-      const code = (rawCode || '').trim().toUpperCase();
+      const code = (rawCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (!code || code.length < 4) {
         return { error: 'Enter a valid 6-character room code to join your friends.' };
       }
 
-      const existingRoom = await fetchRoomOnce(code);
+      let existingRoom = null;
+      try {
+        existingRoom = await fetchRoomOnce(code);
+      } catch (err) {
+        if (err && err.message === 'PERMISSION_DENIED') {
+          return {
+            error: 'Firebase Database Rules denied access. In Firebase Console → Realtime Database → Rules, set ".read": true and ".write": true.'
+          };
+        }
+        return { error: 'Could not reach the room server. Check your internet connection and try again.' };
+      }
+
       if (!existingRoom) {
         return {
-          error: `Room "${code}" wasn't found. Make sure the host's room tab is still open and check the code.`
+          error: `Room "${code}" wasn't found. Ask the host to create a fresh room after refreshing their page.`
         };
       }
 
@@ -974,7 +1056,7 @@ const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.fire
           };
           existingRoom.lastEvent = `${cleanName} joined the 1v1 Hard Mode match!`;
         } else {
-          return { error: 'This Hard Mode 1v1 room already has 2 players.' };
+          return { error: 'This Hard Mode 1v1 room already has 2 human players.' };
         }
       } else {
         existingRoom.players.push({
@@ -985,10 +1067,14 @@ const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.fire
           score: 0,
           strikes: 0
         });
-        existingRoom.lastEvent = `${cleanName} joined the room.`;
+        existingRoom.lastEvent = `${cleanName} joined the room!`;
       }
 
-      await persistRoom(existingRoom);
+      try {
+        await persistRoom(existingRoom);
+      } catch (err) {
+        return { error: err.message || 'Could not save your seat in the room.' };
+      }
       return { room: existingRoom };
     }
 
@@ -1289,7 +1375,7 @@ const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.fire
       targetScore: 5,
       maxStrikes: 1,
       hardCadence: 'alternate', // 'alternate' | 'fixed'
-      includeBot: true,
+      includeBot: false, // Default OFF so multiplayer lobbies start clean for real friends
       room: null,
       wordInput: '',
       sentenceInput: '',
@@ -1396,8 +1482,8 @@ const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.fire
             `
                 : `
               <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card border border-hairline text-xs font-semibold text-charcoalMuted">
-                <span class="w-2 h-2 rounded-full bg-emeraldPress"></span>
-                <span>Live Rooms</span>
+                <span class="w-2 h-2 rounded-full ${cloudHealthy ? 'bg-emeraldPress' : 'bg-amberPress'}"></span>
+                <span>${cloudHealthy ? 'Cloud Online' : 'Connecting...'}</span>
               </div>
             `
             }
@@ -1411,14 +1497,14 @@ const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.fire
       const isHardSelected = ui.gameMode === 'hard';
 
       return `
-        <main class="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-7 sm:py-11 flex flex-col justify-center">
-          <div class="text-center mb-7 sm:mb-9">
+        <main class="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-11 flex flex-col justify-center">
+          <div class="text-center mb-6 sm:mb-9">
             <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amberSoft border border-amberPress/35 text-amberPress text-xs font-bold tracking-wide uppercase mb-3">
               <span>${ui.requireSentence ? 'Sentence Challenge' : 'Word-Only Speed'}</span>
               <span>•</span>
               <span>${isHardSelected ? 'HARD MODE 1v1' : 'Multiplayer Word Chain'}</span>
             </div>
-            <h1 class="font-display text-4xl sm:text-5xl font-extrabold tracking-tight text-charcoal leading-[1.08]">
+            <h1 class="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-charcoal leading-[1.1]">
               Chain the Letter. <span class="text-emeraldPress">Outlast the Table.</span>
             </h1>
             <p class="mt-3 text-charcoalMuted text-sm sm:text-base max-w-2xl mx-auto leading-relaxed">
@@ -1427,7 +1513,7 @@ const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.fire
           </div>
 
           <div class="bg-card border border-hairline rounded-3xl p-5 sm:p-8 shadow-press">
-            <div class="mb-6">
+            <div class="mb-5">
               <label for="lobbyName" class="block text-xs font-bold uppercase tracking-wider text-charcoalMuted mb-2">
                 Your Name
               </label>
@@ -1744,7 +1830,7 @@ const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.fire
                 >
                   ${
                     ui.isConnectingLobby
-                      ? 'Opening Live Room...'
+                      ? 'Creating Cloud Room...'
                       : isHardSelected
                       ? 'Open HARD MODE (1v1) Room'
                       : 'Create Room & Start Chain'
@@ -1753,7 +1839,7 @@ const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.fire
               </div>
             `
                 : `
-              <div class="space-y-5">
+              <form id="joinRoomForm" class="space-y-5">
                 <div>
                   <label for="joinCodeField" class="block text-xs font-bold uppercase tracking-wider text-charcoalMuted mb-2">
                     6-Character Room Code
@@ -1762,6 +1848,9 @@ const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.fire
                     id="joinCodeField"
                     type="text"
                     maxlength="6"
+                    autocomplete="off"
+                    autocapitalize="characters"
+                    spellcheck="false"
                     ${ui.isConnectingLobby ? 'disabled' : ''}
                     value="${escapeHtml(ui.joinCode)}"
                     placeholder="ABC123"
@@ -1769,14 +1858,13 @@ const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.fire
                   />
                 </div>
                 <button
-                  type="button"
-                  data-action="join-room"
+                  type="submit"
                   ${ui.isConnectingLobby ? 'disabled' : ''}
                   class="press-btn w-full py-4 px-6 rounded-2xl bg-emeraldPress hover:bg-[#0B5744] disabled:bg-[#C8C0B4] disabled:cursor-wait text-white font-bold text-base shadow-tileEmerald cursor-pointer"
                 >
                   ${ui.isConnectingLobby ? 'Connecting to Room...' : 'Join Room'}
                 </button>
-              </div>
+              </form>
             `
             }
 
@@ -1913,8 +2001,8 @@ const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.fire
       const activePicker = hard ? (room.hardPhase === 'pick_start' ? startPicker : endPicker) : null;
 
       return `
-        <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-7 flex flex-col gap-5">
-          <div class="bg-card border border-hairline rounded-2xl p-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3 shadow-pressSm">
+        <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-4 sm:py-7 flex flex-col gap-4 sm:gap-5">
+          <div class="bg-card border border-hairline rounded-2xl p-3 sm:px-5 flex flex-wrap items-center justify-between gap-2.5 shadow-pressSm">
             <div class="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
@@ -2169,7 +2257,7 @@ const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.fire
                             ? `Write a sentence that uses "${liveWord}"...`
                             : 'Write a clear sentence containing your chained word...'
                         }"
-                        class="w-full px-4 py-3 rounded-xl border border-hairline bg-card text-charcoal text-sm sm:text-base disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-emeraldPress/25 focus:border-emeraldPress resize-none"
+                        class="w-full px-4 py-3 rounded-xl border border-hairline bg-card text-charcoal text-base disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-emeraldPress/25 focus:border-emeraldPress resize-none"
                       >${escapeHtml(ui.sentenceInput)}</textarea>
                     </div>
                   `
@@ -2466,6 +2554,43 @@ const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.fire
       }`;
     }
 
+    async function handleJoinRoomTrigger() {
+      if (ui.isConnectingLobby) return;
+      const name = ui.playerName.trim() || 'Player 2';
+      ui.playerName = name;
+      sessionStorage.setItem('wordchain_name', name);
+
+      ui.isConnectingLobby = true;
+      ui.banner = null;
+      render();
+
+      try {
+        const res = await joinRoom(ui.joinCode, name);
+        if (res.error) {
+          ui.banner = { tone: 'error', text: res.error };
+          return;
+        }
+
+        ui.room = res.room;
+        ui.view = 'room';
+        ui.wordInput = '';
+        ui.sentenceInput = '';
+        ui.banner = null;
+
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set('room', res.room.code);
+        window.history.replaceState({}, '', nextUrl.toString());
+
+        subscribeToRoom(res.room.code, (updatedRoom) => {
+          ui.room = updatedRoom;
+          render();
+        });
+      } finally {
+        ui.isConnectingLobby = false;
+        render();
+      }
+    }
+
     // =========================================================================
     // 4. EVENT HANDLERS & REAL-TIME TURN / BOT LOOP
     // =========================================================================
@@ -2499,33 +2624,45 @@ const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.fire
     });
 
     document.addEventListener('submit', async (e) => {
-      if (!e.target || e.target.id !== 'composerForm') return;
+      if (!e.target) return;
+
+      if (e.target.id === 'joinRoomForm') {
+        e.preventDefault();
+        await handleJoinRoomTrigger();
+        return;
+      }
+
+      if (e.target.id !== 'composerForm') return;
       e.preventDefault();
       if (!ui.room || ui.isSubmitting) return;
 
       ui.isSubmitting = true;
       render();
 
-      const result = await submitTurnMove(
-        ui.room.code,
-        getClientId(),
-        ui.wordInput,
-        ui.sentenceInput
-      );
+      try {
+        const result = await submitTurnMove(
+          ui.room.code,
+          getClientId(),
+          ui.wordInput,
+          ui.sentenceInput
+        );
 
-      ui.isSubmitting = false;
-
-      if (result.ok) {
-        ui.room = result.room;
-        ui.wordInput = '';
-        ui.sentenceInput = '';
-        ui.banner = null;
-      } else {
-        const refreshed = await fetchRoomOnce(ui.room.code);
-        if (refreshed) ui.room = refreshed;
-        ui.banner = { tone: 'error', text: result.error || 'Check your word and sentence.' };
+        if (result.ok) {
+          ui.room = result.room;
+          ui.wordInput = '';
+          ui.sentenceInput = '';
+          ui.banner = null;
+        } else {
+          const refreshed = await fetchRoomOnce(ui.room.code);
+          if (refreshed) ui.room = refreshed;
+          ui.banner = { tone: 'error', text: result.error || 'Check your word and sentence.' };
+        }
+      } catch (err) {
+        ui.banner = { tone: 'error', text: err.message || 'Network error while submitting move.' };
+      } finally {
+        ui.isSubmitting = false;
+        render();
       }
-      render();
     });
 
     document.addEventListener('click', async (e) => {
@@ -2596,45 +2733,17 @@ const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.fire
             ui.room = updatedRoom;
             render();
           });
+        } catch (err) {
+          ui.banner = {
+            tone: 'error',
+            text: err.message || 'Could not create room in Firebase. Check your Realtime Database Rules.'
+          };
         } finally {
           ui.isConnectingLobby = false;
           render();
         }
       } else if (action === 'join-room') {
-        if (ui.isConnectingLobby) return;
-        const name = ui.playerName.trim() || 'Player 2';
-        ui.playerName = name;
-        sessionStorage.setItem('wordchain_name', name);
-
-        ui.isConnectingLobby = true;
-        ui.banner = null;
-        render();
-
-        try {
-          const res = await joinRoom(ui.joinCode, name);
-          if (res.error) {
-            ui.banner = { tone: 'error', text: res.error };
-            return;
-          }
-
-          ui.room = res.room;
-          ui.view = 'room';
-          ui.wordInput = '';
-          ui.sentenceInput = '';
-          ui.banner = null;
-
-          const nextUrl = new URL(window.location.href);
-          nextUrl.searchParams.set('room', res.room.code);
-          window.history.replaceState({}, '', nextUrl.toString());
-
-          subscribeToRoom(res.room.code, (updatedRoom) => {
-            ui.room = updatedRoom;
-            render();
-          });
-        } finally {
-          ui.isConnectingLobby = false;
-          render();
-        }
+        await handleJoinRoomTrigger();
       } else if (action === 'pick-letter') {
         if (ui.room) {
           const letter = trigger.getAttribute('data-letter');
@@ -2660,7 +2769,6 @@ const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.fire
           activeUnsubscribe();
           activeUnsubscribe = null;
         }
-        cleanupRtc();
         ui.view = 'lobby';
         ui.room = null;
         ui.banner = null;
