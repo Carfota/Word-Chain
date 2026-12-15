@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Word Chain — Letterpress &amp; Sentence Challenge</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -108,30 +107,18 @@
   <div id="app" class="min-h-screen flex flex-col"></div>
 
   <script>
-    // =========================================================================
-    // 1. CROSS-DEVICE MULTIPLAYER BACKEND (PEERJS WEBRTC + LOCAL FALLBACK)
-    // =========================================================================
+const FIREBASE_DB_URL = 'https://chainwords-302f2-default-rtdb.europe-west1.firebasedatabase.app/';
+
     const STORAGE_PREFIX = 'wordchain_room_v2_';
-    const PEER_NAMESPACE = 'wc-letterpress-v2-';
-
-    const ICE_SERVERS = [
-      { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:stun1.l.google.com:19302' },
-      { urls: 'stun:global.stun.twilio.com:3478' }
-    ];
-
-    let broadcastChannel = null;
     let activeUnsubscribe = null;
-    let roomSubscriberCallback = null;
-    let activeSubscribedCode = null;
 
-    // WebRTC Peer State
-    let rtcPeer = null;
-    let rtcRole = null; // 'host' | 'guest'
-    let rtcRoomCode = null;
-    let hostConnections = new Map(); // peerId -> DataConnection
-    let guestConnection = null;
-    let roomMemoryCache = new Map(); // code -> room object
+    function isCloudConfigured() {
+      return (
+        FIREBASE_DB_URL &&
+        FIREBASE_DB_URL.startsWith('https://') &&
+        !FIREBASE_DB_URL.includes('YOUR-PROJECT-ID')
+      );
+    }
 
     function getClientId() {
       let id = sessionStorage.getItem('wordchain_client_id');
@@ -143,239 +130,31 @@
     }
 
     async function initMultiplayerBackend() {
-      if ('BroadcastChannel' in window) {
-        broadcastChannel = new BroadcastChannel('wordchain_live_sync');
+      if (!isCloudConfigured()) {
+        console.warn('Firebase URL not set yet! Falling back to local-only mode.');
       }
     }
 
     function cleanupRtc() {
-      hostConnections.forEach((conn) => {
-        try { conn.close(); } catch (_) {}
-      });
-      hostConnections.clear();
-
-      if (guestConnection) {
-        try { guestConnection.close(); } catch (_) {}
-        guestConnection = null;
-      }
-
-      if (rtcPeer) {
-        try { rtcPeer.destroy(); } catch (_) {}
-        rtcPeer = null;
-      }
-
-      rtcRole = null;
-      rtcRoomCode = null;
-    }
-
-    function saveRoomLocally(room) {
-      if (!room || !room.code) return;
-      const code = room.code.toUpperCase();
-      const clone = JSON.parse(JSON.stringify(room));
-      roomMemoryCache.set(code, clone);
-
-      const serialized = JSON.stringify(clone);
-      try {
-        localStorage.setItem(STORAGE_PREFIX + code, serialized);
-      } catch (_) {}
-
-      if (broadcastChannel) {
-        broadcastChannel.postMessage({
-          type: 'ROOM_UPDATED',
-          code,
-          room: clone
-        });
-      }
-
-      if (activeSubscribedCode === code && typeof roomSubscriberCallback === 'function') {
-        roomSubscriberCallback(JSON.parse(serialized));
-      }
-    }
-
-    function broadcastFromHost(room) {
-      const payload = { type: 'ROOM_SYNC', room };
-      hostConnections.forEach((conn, peerId) => {
-        if (conn && conn.open) {
-          try {
-            conn.send(payload);
-          } catch (_) {}
-        } else {
-          hostConnections.delete(peerId);
-        }
-      });
-    }
-
-    function startHostPeer(code) {
-      return new Promise((resolve) => {
-        if (typeof Peer === 'undefined') {
-          resolve(false);
-          return;
-        }
-
-        cleanupRtc();
-        const cleanCode = code.toUpperCase();
-        const hostPeerId = PEER_NAMESPACE + cleanCode;
-
-        const peer = new Peer(hostPeerId, {
-          debug: 0,
-          config: { iceServers: ICE_SERVERS }
-        });
-
-        let settled = false;
-        const finish = (ok) => {
-          if (!settled) {
-            settled = true;
-            resolve(ok);
-          }
-        };
-
-        const timeout = setTimeout(() => finish(false), 6000);
-
-        peer.on('open', () => {
-          clearTimeout(timeout);
-          rtcPeer = peer;
-          rtcRole = 'host';
-          rtcRoomCode = cleanCode;
-          finish(true);
-        });
-
-        peer.on('connection', (conn) => {
-          conn.on('open', () => {
-            hostConnections.set(conn.peer, conn);
-            const current = roomMemoryCache.get(cleanCode);
-            if (current) {
-              conn.send({ type: 'ROOM_SYNC', room: current });
-            }
-          });
-
-          conn.on('data', (msg) => {
-            if (!msg || typeof msg !== 'object') return;
-
-            if (msg.type === 'REQUEST_STATE') {
-              const current = roomMemoryCache.get(cleanCode);
-              if (current) {
-                conn.send({ type: 'ROOM_SYNC', room: current });
-              }
-            } else if (msg.type === 'PUSH_ROOM_UPDATE' && msg.room) {
-              msg.room.updatedAt = Date.now();
-              saveRoomLocally(msg.room);
-              broadcastFromHost(msg.room);
-            }
-          });
-
-          conn.on('close', () => hostConnections.delete(conn.peer));
-          conn.on('error', () => hostConnections.delete(conn.peer));
-        });
-
-        peer.on('disconnected', () => {
-          try {
-            if (rtcPeer && !rtcPeer.destroyed) rtcPeer.reconnect();
-          } catch (_) {}
-        });
-
-        peer.on('error', () => {
-          clearTimeout(timeout);
-          finish(false);
-        });
-      });
-    }
-
-    function connectGuestToHost(rawCode) {
-      const code = (rawCode || '').trim().toUpperCase();
-      return new Promise((resolve) => {
-        if (typeof Peer === 'undefined' || !code) {
-          resolve(null);
-          return;
-        }
-
-        if (
-          rtcRole === 'guest' &&
-          rtcRoomCode === code &&
-          guestConnection &&
-          guestConnection.open &&
-          roomMemoryCache.has(code)
-        ) {
-          resolve(JSON.parse(JSON.stringify(roomMemoryCache.get(code))));
-          return;
-        }
-
-        cleanupRtc();
-
-        const peer = new Peer({
-          debug: 0,
-          config: { iceServers: ICE_SERVERS }
-        });
-
-        let settled = false;
-        const finish = (roomOrNull) => {
-          if (!settled) {
-            settled = true;
-            resolve(roomOrNull);
-          }
-        };
-
-        const timeout = setTimeout(() => {
-          cleanupRtc();
-          finish(null);
-        }, 8500);
-
-        peer.on('open', () => {
-          rtcPeer = peer;
-          rtcRole = 'guest';
-          rtcRoomCode = code;
-
-          const conn = peer.connect(PEER_NAMESPACE + code, { reliable: true });
-          guestConnection = conn;
-
-          conn.on('open', () => {
-            conn.send({ type: 'REQUEST_STATE' });
-          });
-
-          conn.on('data', (msg) => {
-            if (msg && msg.type === 'ROOM_SYNC' && msg.room) {
-              clearTimeout(timeout);
-              saveRoomLocally(msg.room);
-              finish(JSON.parse(JSON.stringify(msg.room)));
-            }
-          });
-
-          conn.on('error', () => {
-            clearTimeout(timeout);
-            cleanupRtc();
-            finish(null);
-          });
-
-          conn.on('close', () => {
-            if (!settled) {
-              clearTimeout(timeout);
-              finish(null);
-            }
-          });
-        });
-
-        peer.on('error', () => {
-          clearTimeout(timeout);
-          cleanupRtc();
-          finish(null);
-        });
-      });
+      // Kept so your existing leave-room handler doesn't throw an error
     }
 
     async function persistRoom(room) {
       if (!room || !room.code) return;
-      const code = room.code.toUpperCase();
+      const code = room.code.trim().toUpperCase();
       room.updatedAt = Date.now();
 
-      if (room.hostId === getClientId() && (rtcRole !== 'host' || rtcRoomCode !== code)) {
-        await startHostPeer(code);
-      }
+      // Always keep a local copy for instant UI responsiveness
+      try {
+        localStorage.setItem(STORAGE_PREFIX + code, JSON.stringify(room));
+      } catch (_) {}
 
-      saveRoomLocally(room);
-
-      if (rtcRole === 'host' && rtcRoomCode === code) {
-        broadcastFromHost(room);
-      } else if (rtcRole === 'guest' && rtcRoomCode === code && guestConnection && guestConnection.open) {
-        guestConnection.send({ type: 'PUSH_ROOM_UPDATE', room });
+      if (isCloudConfigured()) {
+        await fetch(`${FIREBASE_DB_URL}/rooms/${code}.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(room)
+        });
       }
     }
 
@@ -383,23 +162,29 @@
       const code = (rawCode || '').trim().toUpperCase();
       if (!code) return null;
 
-      // 1. Active in-memory session (host or connected guest)
-      if (roomMemoryCache.has(code)) {
-        return JSON.parse(JSON.stringify(roomMemoryCache.get(code)));
+      if (isCloudConfigured()) {
+        try {
+          const res = await fetch(`${FIREBASE_DB_URL}/rooms/${code}.json`, {
+            cache: 'no-store'
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data && data.code) {
+              // Firebase strips empty arrays ([]), so restore usedWords / players safely
+              data.usedWords = data.usedWords || [];
+              data.players = data.players || [];
+              return data;
+            }
+          }
+        } catch (err) {
+          console.error('Cloud fetch error:', err);
+        }
+        return null;
       }
 
-      // 2. Same-device multi-tab localStorage check
-      try {
-        const raw = localStorage.getItem(STORAGE_PREFIX + code);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          roomMemoryCache.set(code, parsed);
-          return JSON.parse(raw);
-        }
-      } catch (_) {}
-
-      // 3. Cross-device WebRTC lookup to Host
-      return await connectGuestToHost(code);
+      // Fallback if FIREBASE_DB_URL wasn't pasted yet
+      const raw = localStorage.getItem(STORAGE_PREFIX + code);
+      return raw ? JSON.parse(raw) : null;
     }
 
     function subscribeToRoom(rawCode, callback) {
@@ -409,42 +194,72 @@
       }
 
       const code = (rawCode || '').trim().toUpperCase();
-      const storageKey = STORAGE_PREFIX + code;
-      activeSubscribedCode = code;
-      roomSubscriberCallback = callback;
+      if (!code) return;
 
-      const onStorage = (e) => {
-        if (e.key === storageKey && e.newValue) {
-          try {
-            const parsed = JSON.parse(e.newValue);
-            roomMemoryCache.set(code, parsed);
-            callback(parsed);
-          } catch (_) {}
+      if (isCloudConfigured()) {
+        let stopped = false;
+        let lastUpdatedAt = 0;
+
+        const deliver = (roomData) => {
+          if (stopped || !roomData || !roomData.code) return;
+          roomData.usedWords = roomData.usedWords || [];
+          roomData.players = roomData.players || [];
+          if (!roomData.updatedAt || roomData.updatedAt >= lastUpdatedAt) {
+            lastUpdatedAt = roomData.updatedAt || Date.now();
+            callback(roomData);
+          }
+        };
+
+        // 1. Instant Server-Sent Events (SSE) stream over standard HTTPS (port 443)
+        let es = null;
+        if ('EventSource' in window) {
+          es = new EventSource(`${FIREBASE_DB_URL}/rooms/${code}.json`);
+          es.addEventListener('put', (e) => {
+            try {
+              const payload = JSON.parse(e.data);
+              if (payload && payload.path === '/' && payload.data) {
+                deliver(payload.data);
+              } else {
+                // Nested path updated; fetch clean snapshot
+                fetchRoomOnce(code).then(deliver);
+              }
+            } catch (_) {}
+          });
         }
-      };
 
-      const onBroadcast = (e) => {
-        if (e.data && e.data.type === 'ROOM_UPDATED' && e.data.code === code && e.data.room) {
-          roomMemoryCache.set(code, e.data.room);
-          callback(e.data.room);
-        }
-      };
+        // 2. Lightweight 2s backup poll in case mobile Safari/in-app browser pauses SSE
+        const pollTimer = setInterval(async () => {
+          if (stopped) return;
+          const latest = await fetchRoomOnce(code);
+          if (latest && latest.updatedAt > lastUpdatedAt) {
+            deliver(latest);
+          }
+        }, 2000);
 
-      window.addEventListener('storage', onStorage);
-      if (broadcastChannel) {
-        broadcastChannel.addEventListener('message', onBroadcast);
+        activeUnsubscribe = () => {
+          stopped = true;
+          clearInterval(pollTimer);
+          if (es) {
+            try { es.close(); } catch (_) {}
+          }
+        };
+        return;
       }
 
-      activeUnsubscribe = () => {
-        window.removeEventListener('storage', onStorage);
-        if (broadcastChannel) {
-          broadcastChannel.removeEventListener('message', onBroadcast);
+      // Local-only fallback listener
+      const storageKey = STORAGE_PREFIX + code;
+      const onStorage = (e) => {
+        if (e.key === storageKey && e.newValue) {
+          try { callback(JSON.parse(e.newValue)); } catch (_) {}
         }
-        activeSubscribedCode = null;
-        roomSubscriberCallback = null;
       };
+      window.addEventListener('storage', onStorage);
+      activeUnsubscribe = () => window.removeEventListener('storage', onStorage);
     }
 
+
+
+    
     // =========================================================================
     // 2. CATEGORIES, WORD VALIDATION & SENTENCE CHALLENGE RULES
     // =========================================================================
