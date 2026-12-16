@@ -363,7 +363,7 @@
     }
 
     // =========================================================================
-    // 2. REAL ENGLISH DICTIONARY, NICHE SCORING & BONUS CHALLENGE ENGINE
+    // 2. REAL ENGLISH DICTIONARY, NICHE SCORING & 28 BONUS CHALLENGES ENGINE
     // =========================================================================
     let englishDictionarySet = null;
     let dictionaryLoadingPromise = null;
@@ -399,7 +399,7 @@
       'stop', 'store', 'story', 'street', 'strong', 'study', 'sugar', 'summer', 'sun', 'sweet',
       'swim', 'table', 'tail', 'take', 'talk', 'tall', 'tea', 'teach', 'team', 'tell', 'ten',
       'test', 'than', 'that', 'their', 'them', 'then', 'there', 'these', 'they', 'thing', 'think',
-      'this', 'those', 'though', 'three', 'time', 'today', 'together', 'tomorrow', 'top', 'Hometown',
+      'this', 'those', 'though', 'three', 'time', 'today', 'together', 'tomorrow', 'top',
       'town', 'train', 'travel', 'tree', 'trip', 'truck', 'true', 'try', 'turn', 'two', 'under',
       'unit', 'until', 'upon', 'use', 'usual', 'valley', 'very', 'village', 'visit', 'voice',
       'wait', 'walk', 'wall', 'want', 'warm', 'wash', 'watch', 'water', 'way', 'wear', 'weather',
@@ -413,10 +413,6 @@
       q: 14, z: 14, x: 12, j: 11, k: 7, v: 6, w: 5, y: 5, f: 4, h: 4, b: 3, c: 3, m: 3, p: 3, g: 2, d: 2
     };
 
-    // Normal Mode Bonus Challenges (Triggered every 5 or 10 words!)
-// =========================================================================
-    // 28 NORMAL MODE BONUS CHALLENGES + SMART SEMANTIC/DEFINITION VERIFIER
-    // =========================================================================
     const BONUS_CHALLENGES = [
       {
         id: 'water',
@@ -494,7 +490,7 @@
           'cast', 'chart', 'clinic', 'cough', 'crutch', 'cure', 'dentist', 'diagnosis', 'doctor',
           'dose', 'drip', 'drug', 'emergency', 'exam', 'fever', 'firstaid', 'flu', 'forceps',
           'gauze', 'glove', 'gown', 'heal', 'health', 'heart', 'herb', 'hospital', 'icepack',
-          'illness', 'immune', 'implant', 'infection', ' inhaler', 'injection', 'injury', 'insulin',
+          'illness', 'immune', 'implant', 'infection', 'inhaler', 'injection', 'injury', 'insulin',
           'intern', 'iv', 'lab', 'lancet', 'laser', 'lotion', 'lung', 'mask', 'medicine', 'monitor',
           'mri', 'muscle', 'needle', 'nerve', 'nurse', 'ointment', 'operation', 'organ', 'oxygen',
           'pacemaker', 'pain', 'patient', 'pharmacy', 'physician', 'pill', 'plaster', 'pulse',
@@ -515,7 +511,7 @@
           'blackboard', 'book', 'bookmark', 'calculator', 'calendar', 'campus', 'chair', 'chalk',
           'chalkboard', 'chapter', 'chart', 'chemistry', 'class', 'classroom', 'clipboard', 'clock',
           'coach', 'college', 'compass', 'computer', 'crayon', 'dean', 'degree', 'desk', 'dictionary',
-          'diploma', 'dorm', 'drawer', 'easel', 'eraser', 'essay', 'exam', 'folder', 'Fountain',
+          'diploma', 'dorm', 'drawer', 'easel', 'eraser', 'essay', 'exam', 'folder', 'fountain',
           'geography', 'globe', 'glue', 'grade', 'grammar', 'graph', 'gym', 'hallway', 'highlighter',
           'history', 'homework', 'ink', 'journal', 'keyboard', 'lab', 'laptop', 'lecture', 'lesson',
           'library', 'locker', 'lunchbox', 'map', 'marker', 'math', 'microscope', 'monitor', 'mouse',
@@ -523,7 +519,7 @@
           'pen', 'pencil', 'physics', 'planner', 'poetry', 'poster', 'principal', 'printer',
           'professor', 'project', 'protractor', 'pupil', 'quiz', 'reading', 'recess', 'report',
           'ruler', 'scholar', 'school', 'science', 'scissors', 'screen', 'seat', 'seminar',
-          'sharpener', 'shelf', 'Spelling', 'stapler', 'student', 'study', 'subject', 'syllabus',
+          'sharpener', 'shelf', 'spelling', 'stapler', 'student', 'study', 'subject', 'syllabus',
           'tablet', 'tape', 'teacher', 'test', 'textbook', 'thesis', 'tutor', 'uniform', 'university',
           'whiteboard', 'workbook', 'writing'
         ]
@@ -561,16 +557,16 @@
           'bat', 'baton', 'bicycle', 'billiards', 'board', 'bobsled', 'bowling', 'boxing', 'canoe',
           'catch', 'champion', 'chess', 'cleat', 'club', 'coach', 'court', 'cricket', 'croquet',
           'cue', 'curling', 'cycling', 'dart', 'darts', 'decathlon', 'defense', 'discus', 'dive',
-          'diving', 'dodgeball', 'dumbbell', 'fencing', 'field', 'finis', 'fitness', 'football',
+          'diving', 'dodgeball', 'dumbbell', 'fencing', 'field', 'fitness', 'football',
           'frisbee', 'goal', 'goalie', 'golf', 'gym', 'gymnastics', 'halftime', 'handball', 'helmet',
           'hiking', 'hockey', 'hoop', 'hurdle', 'ice', 'javelin', 'jersey', 'jog', 'judo', 'jump',
           'karate', 'kayak', 'kick', 'lacrosse', 'lap', 'league', 'luge', 'marathon', 'mat', 'match',
           'medal', 'mitt', 'net', 'oar', 'offense', 'olympics', 'paddle', 'parachuting', 'pitch',
-          'player', 'pole', 'polo', 'pool', 'puck', 'polo', 'race', 'racket', 'rafting', 'referee',
+          'player', 'pole', 'polo', 'pool', 'puck', 'race', 'racket', 'rafting', 'referee',
           'relay', 'ring', 'rink', 'rowing', 'rugby', 'run', 'runner', 'running', 'saddle', 'sailing',
           'score', 'scuba', 'skate', 'skateboard', 'skating', 'ski', 'skiing', 'sled', 'snowboard',
-          'soccer', 'softball', 'sprint', 'squash', 'stadium', ' surfboard', 'surfing', 'swim',
-          'swimming', 'tackle', ' target', 'team', 'tee', 'tennis', 'throw', 'track', 'trampoline',
+          'soccer', 'softball', 'sprint', 'squash', 'stadium', 'surfboard', 'surfing', 'swim',
+          'swimming', 'tackle', 'target', 'team', 'tee', 'tennis', 'throw', 'track', 'trampoline',
           'triathlon', 'trophy', 'umpire', 'vault', 'volleyball', 'walk', 'weight', 'whistle',
           'win', 'workout', 'wrestling', 'yoga'
         ]
@@ -613,7 +609,7 @@
           'jockey', 'journalist', 'judge', 'lawyer', 'librarian', 'lifeguard', 'linguist', 'locksmith',
           'magician', 'maid', 'manager', 'mariner', 'mason', 'mayor', 'mechanic', 'medic', 'merchant',
           'miner', 'minister', 'model', 'monk', 'musician', 'nanny', 'navigator', 'notary', 'novelist',
-          'nurse', 'officer', 'optician', 'painter', 'paramedic', 'pastor', ' pharmacist', 'philosopher',
+          'nurse', 'officer', 'optician', 'painter', 'paramedic', 'pastor', 'pharmacist', 'philosopher',
           'photographer', 'physician', 'physicist', 'pianist', 'pilot', 'plumber', 'poet', 'police',
           'politician', 'porter', 'potter', 'preacher', 'president', 'priest', 'principal', 'printer',
           'producer', 'professor', 'programmer', 'psychologist', 'publisher', 'rabbi', 'ranger',
@@ -727,7 +723,7 @@
           'processor', 'profile', 'program', 'proxy', 'python', 'radar', 'radio', 'ram', 'reboot',
           'remote', 'robot', 'robotics', 'router', 'scanner', 'screen', 'script', 'scroll', 'search',
           'sensor', 'server', 'signal', 'silicon', 'sim', 'smart', 'smartphone', 'software', 'solar',
-          'sonar', 'spam', 'speaker', ' storage', 'stream', 'switch', 'sync', 'system', 'tab',
+          'sonar', 'spam', 'speaker', 'storage', 'stream', 'switch', 'sync', 'system', 'tab',
           'tablet', 'tech', 'telecom', 'television', 'terminal', 'text', 'token', 'touchscreen',
           'trackpad', 'transistor', 'upload', 'url', 'usb', 'user', 'video', 'virtual', 'virus',
           'voltage', 'watt', 'web', 'webcam', 'website', 'wifi', 'window', 'wire', 'wireless', 'zoom'
@@ -757,7 +753,7 @@
           'seal', 'sealant', 'shears', 'sheet', 'shingle', 'shovel', 'sieve', 'slate', 'sledge',
           'socket', 'solder', 'spade', 'spanner', 'spike', 'spring', 'square', 'stain', 'staple',
           'stapler', 'steel', 'stone', 'strap', 'stud', 'switch', 'tack', 'tape', 'tarp', 'tile',
-          'timber', 'tin', 'tongs', 'tool', 'toolbox', 'torch', 'trowel', 'tube', ' twine', 'valve',
+          'timber', 'tin', 'tongs', 'tool', 'toolbox', 'torch', 'trowel', 'tube', 'twine', 'valve',
           'varnish', 'vise', 'washer', 'wedge', 'weld', 'welder', 'wheel', 'wheelbarrow', 'winch',
           'wire', 'wood', 'wrench', 'zinc'
         ]
@@ -811,7 +807,7 @@
           'pluto', 'probe', 'proton', 'pulsar', 'quantum', 'quasar', 'radiation', 'radio', 'ray',
           'redshift', 'ring', 'rocket', 'rover', 'satellite', 'saturn', 'shuttle', 'sky', 'solar',
           'solstice', 'space', 'spacecraft', 'spaceship', 'spacesuit', 'spectrum', 'star',
-          'starlight', 'station', 'sun', 'sunspot', 'supernova', 'telescope', 'thermal', ' thrust',
+          'starlight', 'station', 'sun', 'sunspot', 'supernova', 'telescope', 'thermal', 'thrust',
           'titan', 'trajectory', 'transit', 'universe', 'uranus', 'vacuum', 'velocity', 'venus',
           'void', 'vortex', 'wave', 'weightless', 'wormhole', 'zenith', 'zodiac'
         ]
@@ -824,7 +820,7 @@
         keywords: [
           'air', 'arid', 'autumn', 'avalanche', 'barometer', 'blizzard', 'breeze', 'calm', 'chill',
           'chilly', 'clear', 'climate', 'cloud', 'cloudy', 'cold', 'cool', 'cyclone', 'damp',
-          'degree', 'dew', 'downpour', 'draft', 'drizzle', 'drought', 'dry', 'dust', 'el-nino',
+          'degree', 'dew', 'downpour', 'draft', 'drizzle', 'drought', 'dry', 'dust',
           'equinox', 'fall', 'flood', 'flurry', 'fog', 'foggy', 'forecast', 'freeze', 'freezing',
           'frost', 'gale', 'global', 'gloom', 'gust', 'hail', 'hailstone', 'haze', 'hazy', 'heat',
           'heatwave', 'high', 'hot', 'humid', 'humidity', 'hurricane', 'ice', 'icicle', 'icy',
@@ -833,9 +829,9 @@
           'rainbow', 'raincoat', 'raindrop', 'rainy', 'season', 'shade', 'shower', 'sky', 'sleet',
           'slush', 'smog', 'snow', 'snowball', 'snowflake', 'snowstorm', 'snowy', 'solstice',
           'spring', 'squall', 'storm', 'stormy', 'summer', 'sun', 'sunburn', 'sunlight', 'sunny',
-          'SUNSHINE', 'swelter', 'temperature', 'thaw', 'thermometer', 'thunder', 'thunderstorm',
+          'sunshine', 'swelter', 'temperature', 'thaw', 'thermometer', 'thunder', 'thunderstorm',
           'tornado', 'tropical', 'typhoon', 'umbrella', 'vapor', 'warm', 'warmth', 'weather', 'wet',
-          'whirlwind', 'wind', 'windchill', 'windy', 'winter', ' wintry', 'zephyr'
+          'whirlwind', 'wind', 'windchill', 'windy', 'winter', 'wintry', 'zephyr'
         ]
       },
       {
@@ -851,7 +847,7 @@
           'cherry', 'chestnut', 'chili', 'chive', 'citrus', 'clover', 'coconut', 'corn', 'cotton',
           'cranberry', 'crocus', 'cucumber', 'cypress', 'daffodil', 'dahlia', 'daisy', 'dandelion',
           'date', 'eggplant', 'elm', 'eucalyptus', 'evergreen', 'fern', 'fig', 'fir', 'flora',
-          'flower', 'foliage', 'forest', 'fruit', 'fungus', 'garlic', 'geranium', 'ginger', 'Ginseng',
+          'flower', 'foliage', 'forest', 'fruit', 'fungus', 'garlic', 'geranium', 'ginger', 'ginseng',
           'gourd', 'grain', 'grape', 'grapefruit', 'grass', 'guava', 'hazel', 'hedge', 'hemp',
           'herb', 'hibiscus', 'holly', 'hops', 'hyacinth', 'iris', 'ivy', 'jasmine', 'juniper',
           'kale', 'kelp', 'kiwi', 'lavender', 'leaf', 'leek', 'lemon', 'lentil', 'lettuce', 'lilac',
@@ -894,7 +890,7 @@
         prompt: 'A country, city, river, or famous place on Earth',
         topics: ['country', 'city', 'geography', 'capital', 'continent', 'nation'],
         bonus: 125,
-        keywords: [] // Automatically includes all 266 CATEGORY_SETS.places + Datamuse geographic checks
+        keywords: []
       },
       {
         id: 'drinks_desserts',
@@ -904,7 +900,7 @@
         keywords: [
           'ale', 'applejuice', 'biscuit', 'brownie', 'bubbletea', 'butterscotch', 'cacao', 'cake',
           'candy', 'cannoli', 'cappuccino', 'caramel', 'chai', 'champagne', 'cheesecake', 'chocolate',
-          'CHURRO', 'cider', 'cobbler', 'cocoa', 'coconut', 'coffee', 'cola', 'cookie', 'cordial',
+          'churro', 'cider', 'cobbler', 'cocoa', 'coconut', 'coffee', 'cola', 'cookie', 'cordial',
           'cream', 'crepe', 'croissant', 'cupcake', 'custard', 'danish', 'dessert', 'donut',
           'doughnut', 'drink', 'eclair', 'eggnog', 'espresso', 'fizzy', 'float', 'fondant', 'frappe',
           'frosting', 'fudge', 'gelato', 'gingerale', 'gingerbread', 'glaze', 'gum', 'gummy',
@@ -933,16 +929,16 @@
           'fantasy', 'fiction', 'film', 'fishing', 'folk', 'frame', 'gallery', 'game', 'gaming',
           'garden', 'gardening', 'genre', 'glaze', 'hiking', 'hobby', 'humor', 'icon', 'ink',
           'journal', 'juggling', 'kiln', 'knit', 'knitting', 'lace', 'lens', 'lyric', 'magic',
-          'manga', 'marble', 'mask', 'matinee', 'memoir', 'model', 'mosaic', 'movie', 'MURAL',
+          'manga', 'marble', 'mask', 'matinee', 'memoir', 'model', 'mosaic', 'movie', 'mural',
           'museum', 'music', 'mystery', 'myth', 'needle', 'novel', 'oil', 'opera', 'origami',
           'paint', 'painting', 'palette', 'paper', 'pastel', 'pattern', 'pen', 'pencil', 'photo',
           'photography', 'piano', 'picture', 'play', 'plot', 'poem', 'poet', 'poetry', 'portrait',
           'poster', 'pottery', 'print', 'prose', 'puppet', 'puzzle', 'quilt', 'quilting', 'radio',
           'read', 'reading', 'recipe', 'record', 'rehearsal', 'riddle', 'role', 'romance', 'scene',
-          'script', 'sculpt', 'sculpture', 'sequel', 'sew', 'sewing', ' shade', 'show', 'singing',
-          'sketch', ' song', 'stage', 'stamp', 'statue', 'stitch', 'story', 'studio', 'style',
+          'script', 'sculpt', 'sculpture', 'sequel', 'sew', 'sewing', 'shade', 'show', 'singing',
+          'sketch', 'song', 'stage', 'stamp', 'statue', 'stitch', 'story', 'studio', 'style',
           'theater', 'theme', 'thread', 'thriller', 'tile', 'toy', 'trailer', 'travel', 'trivia',
-          'tripod', ' trivia', 'video', 'vinyl', 'watercolor', 'weave', 'weaving', 'woodwork',
+          'tripod', 'video', 'vinyl', 'watercolor', 'weave', 'weaving', 'woodwork',
           'write', 'writing', 'yarn', 'yoga'
         ]
       },
@@ -981,7 +977,7 @@
         prompt: 'An action word (a verb—something you can physically do)',
         topics: ['verb', 'action', 'movement'],
         bonus: 115,
-        keywords: [] // Checked via Datamuse part-of-speech tag ('v') + common verbs!
+        keywords: []
       },
       {
         id: 'double_letters',
@@ -1013,6 +1009,176 @@
       }
     ];
 
+    function preloadEnglishDictionary() {
+      if (englishDictionarySet) return Promise.resolve(englishDictionarySet);
+      if (dictionaryLoadingPromise) return dictionaryLoadingPromise;
+
+      dictionaryLoadingPromise = fetch('https://cdn.jsdelivr.net/npm/an-array-of-english-words@2.0.0/index.json')
+        .then((res) => (res.ok ? res.json() : null))
+        .then((arr) => {
+          if (Array.isArray(arr) && arr.length > 50000) {
+            englishDictionarySet = new Set(arr.map((w) => String(w).toLowerCase()));
+            ['am', 'an', 'as', 'at', 'be', 'by', 'do', 'go', 'he', 'hi', 'if', 'in', 'is', 'it', 'me', 'my', 'no', 'of', 'oh', 'ok', 'on', 'or', 'ox', 'so', 'to', 'up', 'us', 'we'].forEach((w) =>
+              englishDictionarySet.add(w)
+            );
+            Object.values(CATEGORY_SETS).forEach((set) => {
+              set.forEach((w) => englishDictionarySet.add(w));
+            });
+          }
+          return englishDictionarySet;
+        })
+        .catch(() => null);
+
+      return dictionaryLoadingPromise;
+    }
+
+    function looksLikeGibberishOffline(word) {
+      if (!/[aeiouy]/i.test(word)) return true;
+      if (/(.)\1\1\1/.test(word)) return true;
+      if (/[^aeiouy]{6,}/i.test(word)) return true;
+      return false;
+    }
+
+    async function fetchWordFrequencyAndVerify(word) {
+      try {
+        const res = await fetch(`https://api.datamuse.com/words?sp=${encodeURIComponent(word)}&md=df&max=1`);
+        if (res.ok) {
+          const json = await res.json();
+          if (Array.isArray(json) && json.length > 0 && json[0].word?.toLowerCase() === word) {
+            const item = json[0];
+            let freq = null;
+            if (Array.isArray(item.tags)) {
+              const fTag = item.tags.find((t) => typeof t === 'string' && t.startsWith('f:'));
+              if (fTag) freq = parseFloat(fTag.slice(2));
+            }
+            if (freq !== null && !isNaN(freq)) {
+              wordFrequencyCache.set(word, freq);
+            }
+            const hasDefs = Array.isArray(item.defs) && item.defs.length > 0;
+            return { matched: true, hasDefs, freq };
+          }
+        }
+      } catch (_) {}
+      return { matched: false, hasDefs: false, freq: null };
+    }
+
+    async function isRealEnglishWord(rawWord) {
+      const word = sanitizeWordInput(rawWord);
+      if (!word) return false;
+
+      if (verifiedWordCache.has(word)) {
+        return verifiedWordCache.get(word);
+      }
+
+      if (COMMON_EVERYDAY_WORDS.has(word)) {
+        verifiedWordCache.set(word, true);
+        return true;
+      }
+
+      for (const set of Object.values(CATEGORY_SETS)) {
+        if (set.has(word)) {
+          verifiedWordCache.set(word, true);
+          return true;
+        }
+      }
+
+      if (!englishDictionarySet) {
+        await Promise.race([
+          preloadEnglishDictionary(),
+          new Promise((r) => setTimeout(r, 1100))
+        ]);
+      }
+
+      if (looksLikeGibberishOffline(word)) {
+        verifiedWordCache.set(word, false);
+        return false;
+      }
+
+      if (englishDictionarySet && englishDictionarySet.has(word)) {
+        verifiedWordCache.set(word, true);
+        return true;
+      }
+
+      const dm = await fetchWordFrequencyAndVerify(word);
+      if (dm.matched && dm.hasDefs) {
+        verifiedWordCache.set(word, true);
+        return true;
+      }
+
+      try {
+        const dictRes = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`);
+        if (dictRes.ok) {
+          verifiedWordCache.set(word, true);
+          return true;
+        }
+        if (dictRes.status === 404) {
+          verifiedWordCache.set(word, false);
+          return false;
+        }
+      } catch (_) {}
+
+      if (englishDictionarySet) {
+        verifiedWordCache.set(word, false);
+        return false;
+      }
+
+      return !looksLikeGibberishOffline(word);
+    }
+
+    async function calculateWordPoints(word, challengeBonus = 0) {
+      const len = word.length;
+      const lengthPoints = Math.round(len * 4 + Math.pow(Math.max(0, len - 2), 1.55) * 3.5);
+
+      const uniqueChars = new Set(word.split(''));
+      let letterRarityPoints = 0;
+      uniqueChars.forEach((ch) => {
+        letterRarityPoints += LETTER_SCARCITY_POINTS[ch] || 0;
+      });
+
+      let freq = wordFrequencyCache.has(word) ? wordFrequencyCache.get(word) : null;
+      if (freq === null) {
+        const dm = await Promise.race([
+          fetchWordFrequencyAndVerify(word),
+          new Promise((r) => setTimeout(() => r({ freq: null }), 650))
+        ]);
+        freq = dm ? dm.freq : null;
+      }
+
+      let nichePoints = 0;
+      let nicheTier = '';
+
+      if (COMMON_EVERYDAY_WORDS.has(word)) {
+        nichePoints = 0;
+      } else if (typeof freq === 'number' && !isNaN(freq)) {
+        if (freq < 0.15) {
+          nichePoints = 75;
+          nicheTier = 'Ultra-Niche';
+        } else if (freq < 0.8) {
+          nichePoints = 55;
+          nicheTier = 'Rare Gem';
+        } else if (freq < 3.5) {
+          nichePoints = 35;
+          nicheTier = 'Uncommon';
+        } else if (freq < 14) {
+          nichePoints = 16;
+          nicheTier = 'Distinct';
+        }
+      } else {
+        nichePoints = len >= 8 ? 40 : len >= 6 ? 22 : 10;
+        if (nichePoints >= 22) nicheTier = 'Uncommon';
+      }
+
+      const total = lengthPoints + letterRarityPoints + nichePoints + challengeBonus;
+      return {
+        total,
+        lengthPoints,
+        letterRarityPoints,
+        nichePoints,
+        nicheTier,
+        challengeBonus
+      };
+    }
+
     function rollNormalModeChallenge(room) {
       if (isHardMode(room)) return null;
       const every = Number(room.challengeEvery) || 0;
@@ -1021,7 +1187,6 @@
       const count = (room.usedWords || []).length;
       if (count === 0 || count % every !== 0) return null;
 
-      // Avoid repeating the last 5 challenges shown in this room
       const recentIds = new Set((room.recentChallengeIds || []).slice(-5));
       let candidates = BONUS_CHALLENGES.filter((c) => !recentIds.has(c.id));
       if (candidates.length === 0) candidates = BONUS_CHALLENGES;
@@ -1050,9 +1215,7 @@
       // 2. Built-in Category Set Cross-Matches
       if (challenge.id === 'living' && CATEGORY_SETS.animals.has(word)) return true;
       if (challenge.id === 'countries_cities' && CATEGORY_SETS.places.has(word)) return true;
-      if ((challenge.id === 'kitchen' || challenge.id === 'plants' || challenge.id === 'drinks_desserts') && CATEGORY_SETS.food.has(word)) {
-        if (challenge.id === 'kitchen') return true;
-      }
+      if (challenge.id === 'kitchen' && CATEGORY_SETS.food.has(word)) return true;
 
       // 3. Curated Challenge Keyword Match (also handles simple plural 's')
       const template = BONUS_CHALLENGES.find((c) => c.id === challenge.id);
@@ -1077,14 +1240,12 @@
           if (Array.isArray(defData) && defData.length > 0 && defData[0].word?.toLowerCase() === word) {
             const entry = defData[0];
 
-            // Verb Challenge check ('v' in tags or 'v\t' in defs)
             if (challenge.id === 'verbs_action') {
               const isVerbTag = Array.isArray(entry.tags) && entry.tags.includes('v');
               const isVerbDef = Array.isArray(entry.defs) && entry.defs.some((d) => d.startsWith('v\t'));
               if (isVerbTag || isVerbDef) return true;
             }
 
-            // Definition text mentions any of the challenge's core topic words!
             if (Array.isArray(entry.defs) && topics.length > 0) {
               const joinedDefs = entry.defs.join(' ').toLowerCase();
               if (topics.some((tp) => joinedDefs.includes(tp.toLowerCase()))) {
@@ -1094,7 +1255,7 @@
           }
         }
 
-        // 5. Semantic Topic Neighborhood Fallback (Datamuse `topics` parameter)
+        // 5. Semantic Topic Neighborhood Fallback
         if (topics.length > 0) {
           const primaryTopics = topics.slice(0, 3).join(',');
           const semRes = await fetch(
@@ -1105,38 +1266,6 @@
             if (Array.isArray(semList) && semList.some((x) => x.word?.toLowerCase() === word && (x.score || 0) > 0)) {
               return true;
             }
-          }
-        }
-      } catch (_) {}
-
-      return false;
-    }
-
-
-    
-    async function verifyChallengeMatch(challenge, word) {
-      if (!challenge || !word) return false;
-      if (challenge.id === 'long7') {
-        return word.length >= 7;
-      }
-      if (challenge.id === 'living' && CATEGORY_SETS.animals.has(word)) {
-        return true;
-      }
-
-      const template = BONUS_CHALLENGES.find((c) => c.id === challenge.id);
-      if (template && template.keywords.some((kw) => kw.toLowerCase() === word)) {
-        return true;
-      }
-
-      // Semantic topic check via Datamuse meaning/topic relation so creative niche answers work!
-      try {
-        const res = await fetch(
-          `https://api.datamuse.com/words?ml=${encodeURIComponent(challenge.topic)}&sp=${encodeURIComponent(word[0] + '*')}&max=100`
-        );
-        if (res.ok) {
-          const list = await res.json();
-          if (Array.isArray(list) && list.some((entry) => entry.word?.toLowerCase() === word)) {
-            return true;
           }
         }
       } catch (_) {}
@@ -1530,7 +1659,6 @@
       const p0 = room.players[0] || null;
       const p1 = room.players[1] || null;
 
-      // If one player is on a 2-round tab-switch timeout, the remaining active player picks or plays
       if (p0 && !isPlayerAvailableThisRound(p0) && p1 && isPlayerAvailableThisRound(p1)) {
         return { startPicker: p1, endPicker: p1 };
       }
@@ -1616,7 +1744,6 @@
         };
       }
 
-      // Check repeated words FIRST before dictionary API calls so duplicates trigger an immediate Strike!
       const isDuplicate = (room.usedWords || []).some((entry) => entry.word === word);
       if (isDuplicate) {
         return {
@@ -1689,7 +1816,6 @@
         const idx = (startIdx + offset) % len;
         if (isPlayerAvailableThisRound(room.players[idx])) return idx;
       }
-      // If remaining non-eliminated players are all in timeout, advance round to burn 1 timeout round
       const nonElim = getActivePlayers(room);
       if (nonElim.length > 0) {
         room.roundNumber += 1;
@@ -1706,7 +1832,6 @@
       const target = Number(room.targetScore) || 1000;
       const maxStrikes = Number(room.maxStrikes) || 3;
 
-      // 1. Target Score Winner (Works in BOTH Standard & Hard Mode — Default 1000 pts)
       const pointWinner = room.players.find((p) => !p.eliminated && (p.score || 0) >= target);
       if (pointWinner) {
         room.status = 'finished';
@@ -1716,7 +1841,6 @@
         return true;
       }
 
-      // 2. Eliminate anyone who hit Max Strikes
       room.players.forEach((p) => {
         if (!p.eliminated && (p.strikes || 0) >= maxStrikes) {
           p.eliminated = true;
@@ -1796,11 +1920,9 @@
         : room.players[room.turnIndex];
       if (!current || current.eliminated) return;
 
-      // Timeouts, "Don't Know / Pass" apply a strike cleanly up to maxStrikes
       applyStrikeToPlayer(room, current.id, eventText);
     }
 
-    // Apply 2-Round Timeout when a player leaves Chrome / switches tabs for > 3 seconds
     async function applyTabSwitchTimeoutPenalty(code, playerId) {
       const room = await fetchRoomOnce(code);
       if (!room || room.status !== 'playing') return;
@@ -1922,6 +2044,7 @@
         blindKeyboard: Boolean(blindKeyboard),
         challengeEvery: isHard ? 0 : Number(challengeEvery) || 0,
         activeChallenge: null,
+        recentChallengeIds: [],
         hardCadence: hardCadence === 'fixed' ? 'fixed' : 'alternate',
         hardPhase: isHard ? 'pick_start' : null,
         hardStartLetter: null,
@@ -2057,7 +2180,6 @@
         room.hardPhase = 'pick_end';
         room.turnDeadline = null;
         room.boomBanner = null;
-        // SECRET START LETTER: Never reveal "${letter}" in lastEvent during pick_end!
         room.lastEvent = `🔒 ${startPicker.name} locked in a SECRET Start Letter! Now ${endPicker?.name || 'Player 2'} picks the END letter.`;
         await persistRoom(room);
         return { ok: true, room };
@@ -2070,14 +2192,12 @@
         room.hardEndLetter = letter;
         room.hardPhase = 'word_battle';
         room.turnIndex = room.players.length > 1 ? (room.roundNumber - 1) % 2 : 0;
-        // Ensure chosen turn player isn't on a 2-round timeout
         if (room.players[room.turnIndex] && !isPlayerAvailableThisRound(room.players[room.turnIndex])) {
           const altIdx = room.players.findIndex((p) => isPlayerAvailableThisRound(p));
           if (altIdx >= 0) room.turnIndex = altIdx;
         }
         room.turnDeadline = room.turnSeconds > 0 ? Date.now() + room.turnSeconds * 1000 : null;
         const firstAnswering = room.players[room.turnIndex];
-        // Both letters revealed together only now!
         room.lastEvent = `🔓 Letters Revealed: Starts with "${room.hardStartLetter}" & Ends with "${room.hardEndLetter}"! ${firstAnswering?.name}'s turn!`;
         await persistRoom(room);
         return { ok: true, room };
@@ -2124,7 +2244,6 @@
 
       const { word, sentence } = check;
 
-      // Optional Normal Mode Bonus Challenge Check
       let challengeBonus = 0;
       let completedChallengePrompt = '';
       if (!isHardMode(room) && room.activeChallenge) {
@@ -2134,7 +2253,7 @@
             return {
               ok: false,
               challengeMismatch: true,
-              error: `"${word.toUpperCase()}" doesn't match the Bonus Challenge (${room.activeChallenge.prompt}). Tap "Skip Challenge (Normal Word)" below if you want to play "${word}" as a normal word!`
+              error: `"${word.toUpperCase()}" doesn't match the Bonus Challenge (${room.activeChallenge.prompt}). Tap "Skip Challenge (Write Normal Word)" above if you want to play "${word}" as a normal word!`
             };
           }
           challengeBonus = Number(room.activeChallenge.bonus) || 120;
@@ -2149,7 +2268,7 @@
 
       activePlayer.score = (activePlayer.score || 0) + points;
       room.boomBanner = null;
-      room.activeChallenge = null; // Clear current challenge after turn completes
+      room.activeChallenge = null;
 
       room.usedWords.push({
         word,
@@ -2188,14 +2307,12 @@
           const activeCount = getPlayablePlayersThisRound(room).length;
           if (!(activeCount === 1 && room.players.length === 1)) {
             room.turnIndex = findNextPlayableIndex(room, prevIdx);
-            // Increment round & burn 1 timeout round whenever turn cycles around the table
             if (room.turnIndex <= prevIdx) {
               room.roundNumber += 1;
               decrementRoundTimeouts(room);
             }
           }
 
-          // Check if the new word count triggers a Normal Mode Bonus Challenge!
           const nextChallenge = rollNormalModeChallenge(room);
           room.activeChallenge = nextChallenge;
 
@@ -2243,6 +2360,7 @@
       room.boomBanner = null;
       room.requiredLetter = null;
       room.activeChallenge = null;
+      room.recentChallengeIds = [];
       room.usedWords = [];
 
       room.players.forEach((p) => {
@@ -2301,7 +2419,6 @@
           return starts[Math.floor(Math.random() * starts.length)];
         }
       }
-      // Note: In pick_end, even LetterBot does NOT cheat by peeking at room.hardStartLetter!
       const fairEnds = ['E', 'T', 'S', 'R', 'N', 'D', 'L', 'A', 'O', 'K', 'M', 'P', 'G'];
       return fairEnds[Math.floor(Math.random() * fairEnds.length)];
     }
@@ -2402,11 +2519,11 @@
 
     function startTabLeaveGraceCountdown() {
       if (ui.view !== 'room' || !ui.room || ui.room.status !== 'playing') return;
-      if (isHardModeWaitingForOpponent(ui.room)) return; // Don't penalize while waiting alone to share link
+      if (isHardModeWaitingForOpponent(ui.room)) return;
       const myId = getClientId();
       const me = ui.room.players.find((p) => p.id === myId);
       if (!me || me.eliminated || (me.timeoutRoundsLeft || 0) > 0) return;
-      if (tabLeaveTimer) return; // Already counting down
+      if (tabLeaveTimer) return;
 
       tabLeftAt = Date.now();
       const roomCode = ui.room.code;
@@ -2434,7 +2551,6 @@
       if (document.hidden) {
         startTabLeaveGraceCountdown();
       } else {
-        // Returned to tab! Check if 3 seconds already elapsed while mobile suspended JS timers
         if (tabLeftAt && Date.now() - tabLeftAt >= 3000 && ui.view === 'room' && ui.room) {
           const code = ui.room.code;
           clearTabWarningTimers();
@@ -2445,7 +2561,6 @@
       }
     });
 
-    // If user closes Chrome / closes the tab completely during an active game
     window.addEventListener('pagehide', () => {
       if (ui.view === 'room' && ui.room && ui.room.status === 'playing' && !isHardModeWaitingForOpponent(ui.room)) {
         applyTabSwitchTimeoutPenalty(ui.room.code, getClientId());
@@ -2463,17 +2578,17 @@
       lobbyTab: initialRoomCode ? 'join' : 'create',
       playerName: sessionStorage.getItem('wordchain_name') || '',
       joinCode: initialRoomCode,
-      gameMode: 'standard', // 'standard' | 'hard'
+      gameMode: 'standard',
       requireSentence: true,
       selectedCategory: 'all',
       selectedTimer: 30,
       timerText: '30',
-      targetScore: 1000, // Default 1000 points to win (adjustable!)
+      targetScore: 1000,
       targetScoreText: '1000',
-      maxStrikes: 3, // Default 3 strikes to lose (adjustable!)
+      maxStrikes: 3,
       maxStrikesText: '3',
-      blindKeyboard: false, // Setting: hide letters (?) on Hard Mode picker keyboard
-      challengeEvery: 5, // Normal Mode bonus challenge every 5 or 10 words (0 = Off)
+      blindKeyboard: false,
+      challengeEvery: 5,
       skipChallengeThisTurn: false,
       hardCadence: 'alternate',
       includeBot: false,
@@ -2584,7 +2699,7 @@
                 : `
               <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card border border-hairline text-xs font-semibold text-charcoalMuted">
                 <span class="w-2 h-2 rounded-full ${cloudHealthy ? 'bg-emeraldPress' : 'bg-amberPress'}"></span>
-                <span>${cloudHealthy ? 'Cloud + Niche Scoring' : 'Connecting...'}</span>
+                <span>${cloudHealthy ? 'Cloud + 28 Challenges' : 'Connecting...'}</span>
               </div>
             `
             }
@@ -2603,7 +2718,7 @@
             <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amberSoft border border-amberPress/35 text-amberPress text-xs font-bold tracking-wide uppercase mb-3">
               <span>Length + Niche Scoring</span>
               <span>•</span>
-              <span>${isHardSelected ? 'Secret Hard Mode 1v1' : 'Bonus Challenges'}</span>
+              <span>${isHardSelected ? 'Secret Hard Mode 1v1' : '28 Bonus Challenges'}</span>
             </div>
             <h1 class="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-charcoal leading-[1.1]">
               Craft Rare Words. <span class="text-emeraldPress">Race to ${ui.targetScore} Pts.</span>
@@ -2677,7 +2792,7 @@
                     >
                       <div class="flex items-center justify-between">
                         <span class="font-display font-bold text-base">Standard Chain</span>
-                        <span class="font-mono text-[11px] font-bold uppercase px-2 py-0.5 rounded bg-card border border-hairline">+Challenges</span>
+                        <span class="font-mono text-[11px] font-bold uppercase px-2 py-0.5 rounded bg-card border border-hairline">+28 Challenges</span>
                       </div>
                       <p class="text-xs text-charcoalMuted mt-1 leading-relaxed">
                         Chain last letters, hit optional bonus challenges, and race to the point goal.
@@ -2795,7 +2910,7 @@
                   </div>
                 </div>
 
-                <!-- Sentence Toggle & Mode-Specific Twists (Bonus Challenges OR Blind Keyboard) -->
+                <!-- Sentence Toggle & Mode-Specific Twists -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div class="p-4 rounded-2xl bg-parchment border border-hairline flex flex-col justify-between gap-2.5">
                     <div>
@@ -2837,11 +2952,10 @@
                   ${
                     !isHardSelected
                       ? `
-                    <!-- Normal Mode Bonus Challenge Cadence -->
                     <div class="p-4 rounded-2xl bg-plumSoft/70 border border-plumPress/25 flex flex-col justify-between gap-2.5">
                       <div>
                         <div class="text-xs font-bold uppercase tracking-wider text-plumPress">
-                          🎯 Bonus Challenges (Normal Mode)
+                          🎯 28 Bonus Challenges (Normal Mode)
                         </div>
                         <p class="text-[11px] text-charcoalMuted mt-0.5">
                           Pop-up prompts (e.g. "in the kitchen") for +120 pts—skippable anytime!
@@ -2874,7 +2988,6 @@
                     </div>
                   `
                       : `
-                    <!-- Hard Mode Blind Mystery Keyboard Setting -->
                     <div class="p-4 rounded-2xl bg-amberSoft/80 border border-amberPress/35 flex flex-col justify-between gap-2.5">
                       <div>
                         <div class="text-xs font-bold uppercase tracking-wider text-charcoal">
@@ -3162,13 +3275,10 @@
       const label = isStart ? 'START' : 'END';
       const blindKeys = Boolean(room.blindKeyboard);
 
-      // Feature 1: Keep Start Letter 100% hidden from everyone else during pick_end!
-      // Even if Start Picker isn't blind, End Picker ONLY sees "🔒 SECRET"
       const { startPicker } = getHardModePickers(room);
       const canSeeStartBadge = !isStart && !blindKeys && startPicker && startPicker.id === myId;
       const startBadgeDisplay = canSeeStartBadge ? room.hardStartLetter : '🔒 SECRET';
 
-      // Feature 2: Shuffled Mystery Keyboard when blindKeyboard setting is ON
       const keysToRender = blindKeys
         ? shuffledAlphabet(room.roundNumber * 37 + (isStart ? 11 : 89))
         : ALPHABET;
@@ -3314,7 +3424,6 @@
       const canAddBot = !hasBot && (!hard || room.players.length < 2);
       const winner = room.winnerId ? room.players.find((p) => p.id === room.winnerId) : null;
 
-      // Feature 7: NO repeated-word warnings or duplicate checks in live UI!
       const liveWord = sanitizeWordInput(ui.wordInput);
       const sReq = hard ? (room.hardStartLetter || '').toLowerCase() : (room.requiredLetter || '').toLowerCase();
       const eReq = hard ? (room.hardEndLetter || '').toLowerCase() : '';
@@ -3664,7 +3773,7 @@
             </section>
 
             <aside class="lg:col-span-5 flex flex-col gap-5">
-              <!-- Players & Progress to Target Score -->
+              <!-- Scoreboard -->
               <div class="bg-card border border-hairline rounded-3xl p-5 shadow-pressSm">
                 <div class="flex items-center justify-between mb-3.5">
                   <h3 class="font-display font-bold text-lg text-charcoal">
@@ -3847,7 +3956,6 @@
       }
     }
 
-    // Feature 7: Zero duplicate hints in updateComposerHintsInPlace!
     function updateComposerHintsInPlace() {
       const room = ui.room;
       if (!room) return;
@@ -4316,7 +4424,6 @@
 
               const botMove = pickBotMove(latest);
               if (botMove) {
-                // Bot skips optional bonus challenge (`false`) to play smoothly
                 await submitTurnMove(
                   latest.code,
                   turnPlayer.id,
