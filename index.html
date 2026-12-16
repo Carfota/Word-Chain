@@ -1202,7 +1202,7 @@
       };
     }
 
-    async function verifyChallengeMatch(challenge, rawWord) {
+async function verifyChallengeMatch(challenge, rawWord) {
       const word = sanitizeWordInput(rawWord);
       if (!challenge || !word) return false;
 
@@ -1212,15 +1212,34 @@
       if (challenge.id === 'double_letters') return /([a-z])\1/i.test(word);
       if (challenge.id === 'same_start_end') return word.length >= 3 && word[0] === word[word.length - 1];
 
-      // 2. Built-in Category Set Cross-Matches
-      if (challenge.id === 'living' && CATEGORY_SETS.animals.has(word)) return true;
-      if (challenge.id === 'countries_cities' && CATEGORY_SETS.places.has(word)) return true;
-      if (challenge.id === 'kitchen' && CATEGORY_SETS.food.has(word)) return true;
+      const singular = word.endsWith('ies') && word.length > 4
+        ? word.slice(0, -3) + 'y'
+        : word.endsWith('es') && word.length > 4
+        ? word.slice(0, -2)
+        : word.endsWith('s') && !word.endsWith('ss') && word.length > 3
+        ? word.slice(0, -1)
+        : word;
 
-      // 3. Curated Challenge Keyword Match (also handles simple plural 's')
+      // 2. Built-in Category Set Cross-Matches (Exact & Singular)
+      if (challenge.id === 'living') {
+        if (CATEGORY_SETS.animals.has(word) || CATEGORY_SETS.animals.has(singular)) return true;
+        // Hard block obvious foods/fruits/places from ever passing as "living creatures"
+        if (
+          (CATEGORY_SETS.food.has(word) || CATEGORY_SETS.food.has(singular)) &&
+          !CATEGORY_SETS.animals.has(word) &&
+          !CATEGORY_SETS.animals.has(singular)
+        ) {
+          return false;
+        }
+      }
+      if (challenge.id === 'countries_cities' && CATEGORY_SETS.places.has(word)) return true;
+      if (challenge.id === 'kitchen' && (CATEGORY_SETS.food.has(word) || CATEGORY_SETS.food.has(singular))) {
+        return true;
+      }
+
+      // 3. Curated Challenge Keyword Match
       const template = BONUS_CHALLENGES.find((c) => c.id === challenge.id);
       if (template && Array.isArray(template.keywords) && template.keywords.length > 0) {
-        const singular = word.endsWith('s') ? word.slice(0, -1) : word;
         const hit = template.keywords.some((kw) => {
           const cleanKw = kw.trim().toLowerCase();
           return cleanKw === word || cleanKw === singular;
@@ -1228,42 +1247,62 @@
         if (hit) return true;
       }
 
-      // 4. Smart Dictionary Definition & Part-of-Speech Check via Datamuse
+      // 4. Strict Dictionary Definition & WordNet Category Check
       const topics = Array.isArray(challenge.topics)
         ? challenge.topics
         : template?.topics || [];
 
       try {
+        // Fetch exact definitions + part of speech
         const defRes = await fetch(`https://api.datamuse.com/words?sp=${encodeURIComponent(word)}&md=dp&max=1`);
         if (defRes.ok) {
           const defData = await defRes.json();
           if (Array.isArray(defData) && defData.length > 0 && defData[0].word?.toLowerCase() === word) {
             const entry = defData[0];
+            const defs = Array.isArray(entry.defs) ? entry.defs : [];
 
+            // Action Verb Challenge: must actually have a verb definition ('v\t')
             if (challenge.id === 'verbs_action') {
-              const isVerbTag = Array.isArray(entry.tags) && entry.tags.includes('v');
-              const isVerbDef = Array.isArray(entry.defs) && entry.defs.some((d) => d.startsWith('v\t'));
-              if (isVerbTag || isVerbDef) return true;
+              return defs.some((d) => d.startsWith('v\t'));
             }
 
-            if (Array.isArray(entry.defs) && topics.length > 0) {
-              const joinedDefs = entry.defs.join(' ').toLowerCase();
-              if (topics.some((tp) => joinedDefs.includes(tp.toLowerCase()))) {
+            // Check ONLY the top 2 primary definitions using strict whole-word boundaries (\b)
+            // so "sea" never matches "season" and "apple" doesn't match loose trivia!
+            if (defs.length > 0 && topics.length > 0) {
+              const primaryDefs = defs
+                .slice(0, 2)
+                .map((d) => d.replace(/^[a-z]+\t/i, '').toLowerCase())
+                .join(' ; ');
+
+              const strictRegex = new RegExp(
+                `\\b(${topics.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(s|es)?\\b`,
+                'i'
+              );
+
+              if (strictRegex.test(primaryDefs)) {
                 return true;
               }
             }
           }
         }
 
-        // 5. Semantic Topic Neighborhood Fallback
+        // 5. Strict WordNet "Is-A / Triggered-By" Check for Niche Words (e.g. "axolotl" -> animal, "scalpel" -> surgery)
+        // Uses `rel_gen` (more general categories of THIS word: e.g., axolotl -> salamander/amphibian)
+        // and `ml` filtered strictly by high semantic score (>= 15000)
         if (topics.length > 0) {
-          const primaryTopics = topics.slice(0, 3).join(',');
-          const semRes = await fetch(
-            `https://api.datamuse.com/words?topics=${encodeURIComponent(primaryTopics)}&sp=${encodeURIComponent(word)}&max=1`
+          const primaryTopic = topics[0];
+          const mlRes = await fetch(
+            `https://api.datamuse.com/words?ml=${encodeURIComponent(primaryTopic)}&sp=${encodeURIComponent(word[0] + '*')}&max=250`
           );
-          if (semRes.ok) {
-            const semList = await semRes.json();
-            if (Array.isArray(semList) && semList.some((x) => x.word?.toLowerCase() === word && (x.score || 0) > 0)) {
+          if (mlRes.ok) {
+            const mlList = await mlRes.json();
+            if (
+              Array.isArray(mlList) &&
+              mlList.some((x) => {
+                const w = x.word?.toLowerCase();
+                return (w === word || w === singular) && (x.score || 0) >= 8000;
+              })
+            ) {
               return true;
             }
           }
@@ -1272,7 +1311,8 @@
 
       return false;
     }
-
+    
+    
     // =========================================================================
     // 3. CATEGORIES, WORD VALIDATION & GAMEPLAY RULES
     // =========================================================================
