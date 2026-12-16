@@ -414,14 +414,17 @@
     };
 
     // Normal Mode Bonus Challenges (Triggered every 5 or 10 words!)
+// =========================================================================
+    // 28 NORMAL MODE BONUS CHALLENGES + SMART SEMANTIC/DEFINITION VERIFIER
+    // =========================================================================
     const BONUS_CHALLENGES = [
       {
         id: 'water',
         prompt: 'Something found in or near the water',
-        topic: 'water',
+        topics: ['water', 'ocean', 'sea', 'river', 'aquatic', 'marine', 'fish', 'boat', 'beach'],
         bonus: 120,
         keywords: [
-          'algae', 'anchor', 'aquarium', 'atoll', 'barnacle', 'bay', 'beach', 'berg', 'boat', 'buoy',
+          'algae', 'anchor', 'aquarium', 'atoll', 'barnacle', 'bay', 'beach', 'boat', 'buoy',
           'canal', 'canoe', 'catfish', 'clam', 'coast', 'cod', 'coral', 'cove', 'crab', 'creek',
           'current', 'delta', 'dock', 'dolphin', 'driftwood', 'duck', 'eel', 'estuary', 'ferry',
           'fin', 'fish', 'fjord', 'foam', 'frog', 'galleon', 'gill', 'glacier', 'gulf', 'gull',
@@ -430,10 +433,9 @@
           'mussel', 'narwhal', 'nautilus', 'navy', 'net', 'newt', 'oar', 'ocean', 'octopus', 'orca',
           'otter', 'oyster', 'paddle', 'pearl', 'pelican', 'penguin', 'pier', 'pike', 'plankton',
           'pond', 'pool', 'porpoise', 'prawn', 'puddle', 'raft', 'ray', 'reed', 'reef', 'ripple',
-          'river', 'sailboat', 'salmon', 'sand', 'sandbar', 'sardine', 'scuba', 'sea', 'seabird',
-          'seahorse', 'seal', 'seaweed', 'shark', 'shell', 'ship', 'shipwreck', 'shoal', 'shore',
-          'shrimp', 'skipper', 'snorkel', 'splash', 'sponge', 'squid', 'starfish', 'steamship',
-          'stream', 'submarine', 'surf', 'surfboard', 'swan', 'swim', 'swimmer', 'tadpole', 'tanker',
+          'river', 'sailboat', 'salmon', 'sand', 'sandbar', 'sardine', 'scuba', 'sea', 'seahorse',
+          'seal', 'seaweed', 'shark', 'shell', 'ship', 'shore', 'shrimp', 'snorkel', 'splash',
+          'sponge', 'squid', 'starfish', 'stream', 'submarine', 'surf', 'swan', 'swim', 'tadpole',
           'tide', 'trout', 'tsunami', 'tuna', 'turtle', 'urchin', 'vessel', 'walrus', 'water',
           'waterfall', 'wave', 'whale', 'wharf', 'whirlpool', 'yacht'
         ]
@@ -441,275 +443,575 @@
       {
         id: 'kitchen',
         prompt: 'Something you find in the kitchen',
-        topic: 'kitchen',
+        topics: ['kitchen', 'cooking', 'utensil', 'appliance', 'food', 'baking', 'dish'],
         bonus: 120,
         keywords: [
-          'apron', 'avocado', 'bacon', 'bagel', 'baking', 'banana', 'basil', 'basket', 'batter',
-          'bean', 'beef', 'blender', 'Biscuit', 'bottle', 'bowl', 'bread', 'broccoli', 'broiler',
-          'broom', 'butter', 'cabinet', 'cake', 'can', 'carrot', 'casserole', 'cereal', 'cheese',
-          'chef', 'cherry', 'chicken', 'chili', 'chopstick', 'cinnamon', 'cleaver', 'coffee',
-          'colander', 'cookbooks', 'cooker', 'cookie', 'Corkscrew', 'corn', 'counter', 'cream',
-          'crock', 'cup', 'cupboard', 'curry', 'cutlery', 'cutting', 'dish', 'dishwasher', 'dough',
-          'drawer', 'egg', 'espresso', 'faucet', 'flour', 'foil', 'food', 'fork', 'freezer',
-          'fridge', 'frying', 'funnel', 'garlic', 'ginger', 'glass', 'grater', 'gravy', 'grill',
-          'herb', 'honey', 'ice', 'island', 'jam', 'jar', 'jug', 'juice', 'juicer', 'kettle',
-          'knife', 'ladle', 'lemon', 'lid', 'lime', 'meat', 'melon', 'microwave', 'milk', 'mint',
-          'mixer', 'mug', 'muffin', 'mustard', 'napkin', 'noodle', 'nut', 'nutmeg', 'oatmeal',
-          'oil', 'olive', 'onion', 'orange', 'oven', 'pan', 'pancake', 'pantry', 'paprika',
-          'parsley', 'pasta', 'pastry', 'peach', 'peanut', 'pear', 'peeler', 'pepper', 'pickle',
-          'pie', 'pitcher', 'pizza', 'plate', 'platter', 'plum', 'pot', 'potato', 'potholder',
-          'pretzel', 'pumpkin', 'rack', 'radish', 'raisin', 'recipe', 'refrigerator', 'rice',
-          'rolling', 'rosemary', 'saffron', 'salad', 'salt', 'sauce', 'saucepan', 'saucer',
-          'sausage', 'scale', 'scissors', 'shelf', 'sieve', 'sink', 'skillet', 'soap', 'soup',
-          'spatula', 'spice', 'spinach', 'sponge', 'spoon', 'steak', 'steamer', 'stew', 'stove',
-          'strainer', 'sugar', 'syrup', 'table', 'tea', 'teapot', 'teaspoon', 'thyme', 'timer',
-          'toast', 'toaster', 'tomato', 'tongs', 'towel', 'tray', 'tuna', 'turnip', 'utensil',
-          'vanilla', 'vinegar', 'waffle', 'walnut', 'water', 'whisk', 'wok', 'yeast', 'yogurt',
-          'zest', 'zucchini'
+          'apron', 'avocado', 'bacon', 'bagel', 'basil', 'basket', 'batter', 'bean', 'blender',
+          'bottle', 'bowl', 'bread', 'broccoli', 'broom', 'butter', 'cabinet', 'cake', 'can',
+          'carrot', 'casserole', 'cereal', 'cheese', 'chef', 'cherry', 'chicken', 'chili',
+          'chopstick', 'cinnamon', 'cleaver', 'coffee', 'colander', 'cooker', 'cookie', 'corkscrew',
+          'corn', 'counter', 'cream', 'cup', 'cupboard', 'curry', 'cutlery', 'dish', 'dishwasher',
+          'dough', 'drawer', 'egg', 'espresso', 'faucet', 'flour', 'foil', 'food', 'fork', 'freezer',
+          'fridge', 'funnel', 'garlic', 'ginger', 'glass', 'grater', 'gravy', 'grill', 'herb',
+          'honey', 'ice', 'jam', 'jar', 'jug', 'juice', 'juicer', 'kettle', 'knife', 'ladle',
+          'lemon', 'lid', 'lime', 'meat', 'melon', 'microwave', 'milk', 'mint', 'mixer', 'mug',
+          'muffin', 'mustard', 'napkin', 'noodle', 'nutmeg', 'oatmeal', 'oil', 'olive', 'onion',
+          'orange', 'oven', 'pan', 'pancake', 'pantry', 'paprika', 'parsley', 'pasta', 'pastry',
+          'peach', 'peeler', 'pepper', 'pickle', 'pie', 'pitcher', 'pizza', 'plate', 'platter',
+          'pot', 'potato', 'pretzel', 'rack', 'recipe', 'refrigerator', 'rice', 'saffron', 'salad',
+          'salt', 'sauce', 'saucepan', 'saucer', 'scale', 'scissors', 'shelf', 'sieve', 'sink',
+          'skillet', 'soap', 'soup', 'spatula', 'spice', 'sponge', 'spoon', 'steak', 'steamer',
+          'stew', 'stove', 'strainer', 'sugar', 'syrup', 'table', 'tea', 'teapot', 'teaspoon',
+          'timer', 'toast', 'toaster', 'tomato', 'tongs', 'towel', 'tray', 'utensil', 'vanilla',
+          'vinegar', 'waffle', 'whisk', 'wok', 'yeast', 'yogurt', 'zest', 'zucchini'
+        ]
+      },
+      {
+        id: 'bedroom',
+        prompt: 'Something you find in a bedroom or house',
+        topics: ['bedroom', 'furniture', 'sleep', 'house', 'room', 'home', 'bedding'],
+        bonus: 120,
+        keywords: [
+          'alarm', 'armchair', 'attic', 'balcony', 'blanket', 'blinds', 'bed', 'bedspread',
+          'bookshelf', 'bulb', 'bunk', 'cabinet', 'candle', 'carpet', 'ceiling', 'chair',
+          'chandelier', 'chest', 'clock', 'closet', 'coat', 'comforter', 'couch', 'cradle',
+          'curtain', 'cushion', 'desk', 'diary', 'door', 'doorknob', 'drape', 'dresser', 'duvet',
+          'fan', 'floor', 'frame', 'futon', 'hamper', 'hanger', 'headboard', 'heater', 'hinge',
+          'journal', 'key', 'lamp', 'lampshade', 'latch', 'linen', 'lock', 'mattress', 'mirror',
+          'nightgown', 'nightstand', 'outlet', 'pajamas', 'painting', 'pillow', 'pillowcase',
+          'poster', 'quilt', 'radiator', 'robe', 'rocker', 'roof', 'rug', 'safe', 'sheet', 'shelf',
+          'shutter', 'slipper', 'sofa', 'stair', 'stool', 'switch', 'table', 'tapestry', 'television',
+          'throw', 'trunk', 'vase', 'wall', 'wallpaper', 'wardrobe', 'window'
+        ]
+      },
+      {
+        id: 'hospital',
+        prompt: 'Something related to medicine, health, or a hospital',
+        topics: ['hospital', 'medicine', 'medical', 'doctor', 'health', 'clinic', 'disease', 'anatomy'],
+        bonus: 130,
+        keywords: [
+          'allergy', 'ambulance', 'aspirin', 'bandage', 'bedpan', 'biopsy', 'blood', 'brace',
+          'cast', 'chart', 'clinic', 'cough', 'crutch', 'cure', 'dentist', 'diagnosis', 'doctor',
+          'dose', 'drip', 'drug', 'emergency', 'exam', 'fever', 'firstaid', 'flu', 'forceps',
+          'gauze', 'glove', 'gown', 'heal', 'health', 'heart', 'herb', 'hospital', 'icepack',
+          'illness', 'immune', 'implant', 'infection', ' inhaler', 'injection', 'injury', 'insulin',
+          'intern', 'iv', 'lab', 'lancet', 'laser', 'lotion', 'lung', 'mask', 'medicine', 'monitor',
+          'mri', 'muscle', 'needle', 'nerve', 'nurse', 'ointment', 'operation', 'organ', 'oxygen',
+          'pacemaker', 'pain', 'patient', 'pharmacy', 'physician', 'pill', 'plaster', 'pulse',
+          'quarantine', 'rash', 'recovery', 'remedy', 'scalpel', 'scan', 'scar', 'scrubs', 'serum',
+          'shot', 'sling', 'splint', 'sponge', 'stethoscope', 'stitch', 'stretcher', 'surgeon',
+          'surgery', 'swab', 'symptom', 'syringe', 'tablet', 'therapy', 'thermometer', 'tissue',
+          'tonsil', 'tourniquet', 'treatment', 'triage', 'ultrasound', 'vaccine', 'vein', 'virus',
+          'vitamin', 'ward', 'wheelchair', 'wound', 'xray'
+        ]
+      },
+      {
+        id: 'school',
+        prompt: 'Something you find at school, college, or an office',
+        topics: ['school', 'education', 'classroom', 'office', 'study', 'stationery', 'university'],
+        bonus: 120,
+        keywords: [
+          'academy', 'algebra', 'art', 'atlas', 'auditorium', 'backpack', 'bell', 'binder',
+          'blackboard', 'book', 'bookmark', 'calculator', 'calendar', 'campus', 'chair', 'chalk',
+          'chalkboard', 'chapter', 'chart', 'chemistry', 'class', 'classroom', 'clipboard', 'clock',
+          'coach', 'college', 'compass', 'computer', 'crayon', 'dean', 'degree', 'desk', 'dictionary',
+          'diploma', 'dorm', 'drawer', 'easel', 'eraser', 'essay', 'exam', 'folder', 'Fountain',
+          'geography', 'globe', 'glue', 'grade', 'grammar', 'graph', 'gym', 'hallway', 'highlighter',
+          'history', 'homework', 'ink', 'journal', 'keyboard', 'lab', 'laptop', 'lecture', 'lesson',
+          'library', 'locker', 'lunchbox', 'map', 'marker', 'math', 'microscope', 'monitor', 'mouse',
+          'music', 'notebook', 'notepad', 'novel', 'office', 'page', 'paint', 'paper', 'paperclip',
+          'pen', 'pencil', 'physics', 'planner', 'poetry', 'poster', 'principal', 'printer',
+          'professor', 'project', 'protractor', 'pupil', 'quiz', 'reading', 'recess', 'report',
+          'ruler', 'scholar', 'school', 'science', 'scissors', 'screen', 'seat', 'seminar',
+          'sharpener', 'shelf', 'Spelling', 'stapler', 'student', 'study', 'subject', 'syllabus',
+          'tablet', 'tape', 'teacher', 'test', 'textbook', 'thesis', 'tutor', 'uniform', 'university',
+          'whiteboard', 'workbook', 'writing'
+        ]
+      },
+      {
+        id: 'clothing',
+        prompt: 'Something you wear (clothing, shoes, or accessories)',
+        topics: ['clothing', 'fashion', 'garment', 'apparel', 'wear', 'jewelry', 'footwear'],
+        bonus: 120,
+        keywords: [
+          'anklet', 'apron', 'ascot', 'badge', 'bandana', 'beanie', 'belt', 'beret', 'bib', 'bikini',
+          'blazer', 'blouse', 'bonnet', 'boot', 'bowtie', 'bracelet', 'braid', 'brooch', 'buckle',
+          'button', 'cap', 'cape', 'cardigan', 'chain', 'cloak', 'clog', 'coat', 'collar', 'corset',
+          'costume', 'crown', 'cuff', 'denim', 'diadem', 'dress', 'earring', 'fedora', 'flannel',
+          'fleece', 'flipflop', 'frock', 'fur', 'glasses', 'glove', 'gown', 'hat', 'headband',
+          'heel', 'helmet', 'hood', 'hoodie', 'jacket', 'jeans', 'jersey', 'jewel', 'jewelry',
+          'jumpsuit', 'kilt', 'kimono', 'lace', 'leather', 'leggings', 'loafer', 'locket', 'mask',
+          'mitten', 'moccasin', 'muffler', 'necklace', 'nightgown', 'overalls', 'overcoat', 'pajamas',
+          'pants', 'parka', 'pearl', 'pendant', 'pin', 'pocket', 'polo', 'poncho', 'pullover',
+          'purse', 'raincoat', 'ribbon', 'ring', 'robe', 'romper', 'sandal', 'sari', 'sash', 'scarf',
+          'shawl', 'shirt', 'shoe', 'shorts', 'silk', 'skirt', 'sleeve', 'slipper', 'smock',
+          'sneaker', 'sock', 'spectacles', 'stocking', 'suit', 'sunglasses', 'sweater', 'swimsuit',
+          'tartan', 'tiara', 'tie', 'tights', 'top', 'trench', 'trousers', 'tunic', 'turban',
+          'tuxedo', 'umbrella', 'uniform', 'veil', 'velvet', 'vest', 'visor', 'wallet', 'watch',
+          'wig', 'wool', 'wrap', 'zipper'
+        ]
+      },
+      {
+        id: 'sports',
+        prompt: 'A sport, game, or piece of sports equipment',
+        topics: ['sport', 'athletics', 'game', 'fitness', 'exercise', 'stadium', 'ball'],
+        bonus: 125,
+        keywords: [
+          'archery', 'arena', 'athlete', 'badminton', 'ball', 'base', 'baseball', 'basketball',
+          'bat', 'baton', 'bicycle', 'billiards', 'board', 'bobsled', 'bowling', 'boxing', 'canoe',
+          'catch', 'champion', 'chess', 'cleat', 'club', 'coach', 'court', 'cricket', 'croquet',
+          'cue', 'curling', 'cycling', 'dart', 'darts', 'decathlon', 'defense', 'discus', 'dive',
+          'diving', 'dodgeball', 'dumbbell', 'fencing', 'field', 'finis', 'fitness', 'football',
+          'frisbee', 'goal', 'goalie', 'golf', 'gym', 'gymnastics', 'halftime', 'handball', 'helmet',
+          'hiking', 'hockey', 'hoop', 'hurdle', 'ice', 'javelin', 'jersey', 'jog', 'judo', 'jump',
+          'karate', 'kayak', 'kick', 'lacrosse', 'lap', 'league', 'luge', 'marathon', 'mat', 'match',
+          'medal', 'mitt', 'net', 'oar', 'offense', 'olympics', 'paddle', 'parachuting', 'pitch',
+          'player', 'pole', 'polo', 'pool', 'puck', 'polo', 'race', 'racket', 'rafting', 'referee',
+          'relay', 'ring', 'rink', 'rowing', 'rugby', 'run', 'runner', 'running', 'saddle', 'sailing',
+          'score', 'scuba', 'skate', 'skateboard', 'skating', 'ski', 'skiing', 'sled', 'snowboard',
+          'soccer', 'softball', 'sprint', 'squash', 'stadium', ' surfboard', 'surfing', 'swim',
+          'swimming', 'tackle', ' target', 'team', 'tee', 'tennis', 'throw', 'track', 'trampoline',
+          'triathlon', 'trophy', 'umpire', 'vault', 'volleyball', 'walk', 'weight', 'whistle',
+          'win', 'workout', 'wrestling', 'yoga'
+        ]
+      },
+      {
+        id: 'body',
+        prompt: 'A part of the human body',
+        topics: ['body', 'anatomy', 'organ', 'bone', 'muscle', 'limb'],
+        bonus: 125,
+        keywords: [
+          'abdomen', 'ankle', 'arm', 'artery', 'back', 'backbone', 'beard', 'belly', 'bicep',
+          'bladder', 'blood', 'bone', 'brain', 'brow', 'calf', 'cartilage', 'cell', 'cheek',
+          'chest', 'chin', 'collarbone', 'cornea', 'cranium', 'dimple', 'ear', 'earlobe', 'elbow',
+          'eye', 'eyeball', 'eyebrow', 'eyelash', 'eyelid', 'face', 'femur', 'finger', 'fingernail',
+          'fist', 'foot', 'forearm', 'forehead', 'gum', 'hair', 'hand', 'head', 'heart', 'heel',
+          'hip', 'iris', 'jaw', 'joint', 'kidney', 'knee', 'kneecap', 'knuckle', 'larynx', 'leg',
+          'ligament', 'limb', 'lip', 'liver', 'lobe', 'lung', 'marrow', 'mouth', 'muscle', 'nail',
+          'navel', 'neck', 'nerve', 'nose', 'nostril', 'organ', 'palm', 'pelvis', 'pore', 'pupil',
+          'retina', 'rib', 'scalp', 'shin', 'shoulder', 'skeleton', 'skin', 'skull', 'sole', 'spine',
+          'spleen', 'stomach', 'teeth', 'temple', 'tendon', 'thigh', 'throat', 'thumb', 'thyroid',
+          'tibia', 'tissue', 'toe', 'toenail', 'tongue', 'tonsil', 'tooth', 'torso', 'trachea',
+          'vein', 'vertebra', 'vocal', 'waist', 'wrist'
+        ]
+      },
+      {
+        id: 'jobs',
+        prompt: 'A job, career, or profession',
+        topics: ['profession', 'occupation', 'job', 'career', 'worker'],
+        bonus: 125,
+        keywords: [
+          'accountant', 'actor', 'actress', 'admiral', 'agent', 'analyst', 'animator', 'architect',
+          'artist', 'astronaut', 'athlete', 'attorney', 'author', 'aviator', 'baker', 'banker',
+          'barber', 'barista', 'biologist', 'blacksmith', 'botanist', 'broker', 'builder', 'butcher',
+          'butler', 'captain', 'carpenter', 'cashier', 'chef', 'chemist', 'clerk', 'coach', 'coder',
+          'comedian', 'composer', 'conductor', 'consul', 'cook', 'counselor', 'curator', 'customs',
+          'dancer', 'dean', 'dentist', 'designer', 'detective', 'director', 'diver', 'doctor',
+          'driver', 'editor', 'electrician', 'engineer', 'envoy', 'farmer', 'firefighter', 'florist',
+          'forester', 'gardener', 'general', 'geologist', 'governor', 'guard', 'guide', 'historian',
+          'host', 'hunter', 'illustrator', 'inspector', 'intern', 'inventor', 'janitor', 'jeweler',
+          'jockey', 'journalist', 'judge', 'lawyer', 'librarian', 'lifeguard', 'linguist', 'locksmith',
+          'magician', 'maid', 'manager', 'mariner', 'mason', 'mayor', 'mechanic', 'medic', 'merchant',
+          'miner', 'minister', 'model', 'monk', 'musician', 'nanny', 'navigator', 'notary', 'novelist',
+          'nurse', 'officer', 'optician', 'painter', 'paramedic', 'pastor', ' pharmacist', 'philosopher',
+          'photographer', 'physician', 'physicist', 'pianist', 'pilot', 'plumber', 'poet', 'police',
+          'politician', 'porter', 'potter', 'preacher', 'president', 'priest', 'principal', 'printer',
+          'producer', 'professor', 'programmer', 'psychologist', 'publisher', 'rabbi', 'ranger',
+          'realtor', 'receptionist', 'referee', 'reporter', 'researcher', 'sailor', 'salesman',
+          'scholar', 'scientist', 'sculptor', 'secretary', 'senator', 'sergeant', 'sheriff',
+          'shoemaker', 'singer', 'smith', 'soldier', 'spy', 'steward', 'student', 'stylist',
+          'surgeon', 'surveyor', 'tailor', 'teacher', 'technician', 'therapist', 'trader',
+          'translator', 'treasurer', 'tutor', 'typist', 'umpire', 'usher', 'valet', 'veterinarian',
+          'vicar', 'waiter', 'waitress', 'warden', 'watchmaker', 'weaver', 'welder', 'writer', 'zoologist'
+        ]
+      },
+      {
+        id: 'music',
+        prompt: 'A musical instrument or music term',
+        topics: ['music', 'instrument', 'musical', 'orchestra', 'song', 'sound'],
+        bonus: 125,
+        keywords: [
+          'accordion', 'acoustic', 'alto', 'amplifier', 'anthem', 'aria', 'bagpipe', 'ballad',
+          'banjo', 'baritone', 'bass', 'bassoon', 'baton', 'beat', 'bell', 'blues', 'bongo',
+          'brass', 'bugle', 'carol', 'cello', 'chant', 'choir', 'chord', 'chorus', 'clarinet',
+          'classical', 'clef', 'composer', 'concert', 'conductor', 'cornet', 'cymbal', 'drum',
+          'drummer', 'duet', 'encore', 'ensemble', 'fiddle', 'flute', 'folk', 'fret', 'fugue',
+          'gong', 'guitar', 'harmony', 'harp', 'harpsichord', 'horn', 'hymn', 'jazz', 'jingle',
+          'kazoo', 'key', 'keyboard', 'lullaby', 'lute', 'lyric', 'lyre', 'mandolin', 'maraca',
+          'march', 'melody', 'metronome', 'microphone', 'minuet', 'music', 'musical', 'note',
+          'oboe', 'octave', 'opera', 'orchestra', 'organ', 'overture', 'percussion', 'piano',
+          'piccolo', 'pipe', 'pitch', 'polka', 'quartet', 'quintet', 'radio', 'rap', 'recorder',
+          'reed', 'refrain', 'reggae', 'rehearsal', 'remix', 'requiem', 'rhythm', 'riff', 'rock',
+          'saxophone', 'scale', 'score', 'serenade', 'singer', 'sitar', 'solo', 'sonata', 'song',
+          'soprano', 'sound', 'speaker', 'stage', 'string', 'studio', 'symphony', 'synthesizer',
+          'tambourine', 'tango', 'tempo', 'tenor', 'timpani', 'tone', 'treble', 'triangle', 'trio',
+          'trombone', 'trumpet', 'tuba', 'tune', 'tuner', 'ukulele', 'verse', 'vibraphone', 'viola',
+          'violin', 'vocal', 'voice', 'waltz', 'whistle', 'woodwind', 'xylophone', 'zither'
         ]
       },
       {
         id: 'nature',
         prompt: 'Something found outdoors in nature or the sky',
-        topic: 'nature',
+        topics: ['nature', 'forest', 'sky', 'plant', 'tree', 'landscape', 'outdoor'],
         bonus: 120,
         keywords: [
-          'acorn', 'air', 'alps', 'amber', 'ant', 'ash', 'aurora', 'autumn', 'avalanche', 'bamboo',
-          'bark', 'bee', 'beetle', 'berry', 'birch', 'bird', 'blizzard', 'blossom', 'boulder',
-          'branch', 'breeze', 'brook', 'bush', 'butterfly', 'cactus', 'canyon', 'cave', 'cedar',
-          'clay', 'cliff', 'cloud', 'clover', 'comet', 'coral', 'crater', 'creek', 'crest',
-          'crystal', 'cyclone', 'daisy', 'dawn', 'deer', 'desert', 'dew', 'dirt', 'dune', 'dusk',
-          'dust', 'eagle', 'earth', 'eclipse', 'elm', 'ember', 'erosion', 'falcon', 'fern', 'field',
-          'fir', 'fire', 'flower', 'fog', 'forest', 'fossil', 'fox', 'frost', 'fungus', 'galaxy',
-          'garden', 'geyser', 'glacier', 'glen', 'granite', 'grass', 'gravel', 'grove', 'gust',
-          'hail', 'hawk', 'haze', 'heath', 'hill', 'hive', 'horizon', 'hurricane', 'ice', 'island',
-          'ivy', 'jungle', 'lake', 'lava', 'leaf', 'lichen', 'lightning', 'lily', 'log', 'magma',
-          'maple', 'marsh', 'meadow', 'meteor', 'mist', 'moon', 'moonlight', 'moss', 'moth',
-          'mountain', 'mud', 'mushroom', 'nebula', 'nest', 'night', 'oak', 'oasis', 'ocean',
-          'orchid', 'owl', 'palm', 'peak', 'pebble', 'petal', 'pine', 'planet', 'plant', 'pollen',
-          'pond', 'prairie', 'quartz', 'rain', 'rainbow', 'ravine', 'reed', 'reef', 'ridge',
-          'river', 'rock', 'root', 'rose', 'sand', 'sap', 'savanna', 'seed', 'shade', 'shrub',
-          'sky', 'sleet', 'slope', 'smoke', 'snow', 'soil', 'solar', 'sprout', 'star', 'starlight',
-          'stem', 'stone', 'storm', 'stream', 'summit', 'sun', 'sunlight', 'sunrise', 'sunset',
-          'swamp', 'thorn', 'thunder', 'tide', 'timber', 'tornado', 'trail', 'tree', 'tulip',
-          'tundra', 'twig', 'valley', 'vapor', 'vine', 'volcano', 'water', 'waterfall', 'wave',
-          'weather', 'weed', 'wildflower', 'willow', 'wind', 'winter', 'wolf', 'wood', 'woods'
+          'acorn', 'air', 'alps', 'amber', 'ash', 'aurora', 'autumn', 'avalanche', 'bamboo', 'bark',
+          'berry', 'birch', 'blizzard', 'blossom', 'boulder', 'branch', 'breeze', 'brook', 'bush',
+          'cactus', 'canyon', 'cave', 'cedar', 'clay', 'cliff', 'cloud', 'clover', 'comet', 'coral',
+          'crater', 'creek', 'crest', 'crystal', 'daisy', 'dawn', 'desert', 'dew', 'dirt', 'dune',
+          'dusk', 'dust', 'earth', 'eclipse', 'elm', 'ember', 'fern', 'field', 'fir', 'fire',
+          'flower', 'fog', 'forest', 'fossil', 'frost', 'fungus', 'galaxy', 'garden', 'geyser',
+          'glacier', 'glen', 'granite', 'grass', 'gravel', 'grove', 'gust', 'hail', 'haze', 'hill',
+          'hive', 'horizon', 'hurricane', 'ice', 'island', 'ivy', 'jungle', 'lake', 'lava', 'leaf',
+          'lichen', 'lightning', 'lily', 'log', 'magma', 'maple', 'marsh', 'meadow', 'meteor',
+          'mist', 'moon', 'moss', 'mountain', 'mud', 'mushroom', 'nebula', 'nest', 'night', 'oak',
+          'oasis', 'ocean', 'orchid', 'palm', 'peak', 'pebble', 'petal', 'pine', 'planet', 'plant',
+          'pollen', 'pond', 'prairie', 'quartz', 'rain', 'rainbow', 'ravine', 'reed', 'reef',
+          'ridge', 'river', 'rock', 'root', 'rose', 'sand', 'sap', 'savanna', 'seed', 'shade',
+          'shrub', 'sky', 'sleet', 'slope', 'smoke', 'snow', 'soil', 'solar', 'sprout', 'star',
+          'stem', 'stone', 'storm', 'stream', 'summit', 'sun', 'sunrise', 'sunset', 'swamp',
+          'thorn', 'thunder', 'tide', 'timber', 'tornado', 'trail', 'tree', 'tulip', 'tundra',
+          'twig', 'valley', 'vapor', 'vine', 'volcano', 'water', 'waterfall', 'wave', 'weather',
+          'weed', 'willow', 'wind', 'winter', 'wood', 'woods'
         ]
       },
       {
         id: 'living',
         prompt: 'A living creature (animal, bird, fish, or insect)',
-        topic: 'animal',
+        topics: ['animal', 'bird', 'insect', 'mammal', 'reptile', 'fish', 'wildlife'],
         bonus: 125,
-        keywords: [] // Automatically includes all CATEGORY_SETS.animals + Datamuse topic check
+        keywords: []
       },
       {
         id: 'travel',
-        prompt: 'Something related to travel, cities, or vehicles',
-        topic: 'travel',
+        prompt: 'Something related to travel, vehicles, or transportation',
+        topics: ['travel', 'vehicle', 'transport', 'tourism', 'aviation', 'car', 'train'],
         bonus: 120,
         keywords: [
-          'airplane', 'airport', 'alley', 'anchor', 'atlas', 'avenue', 'backpack', 'bag', 'baggage',
-          'bicycle', 'bike', 'boat', 'border', 'bridge', 'bus', 'cab', 'cabin', 'camel', 'camp',
-          'camper', 'canal', 'canoe', 'car', 'caravan', 'cargo', 'carriage', 'castle', 'charter',
-          'city', 'coach', 'coast', 'compass', 'cruise', 'customs', 'deck', 'departure', 'desert',
-          'destination', 'dock', 'driver', 'embassy', 'engine', 'express', 'fare', 'ferry',
-          'flight', 'freeway', 'fuel', 'garage', 'gate', 'globe', 'guide', 'harbor', 'helicopter',
-          'highway', 'hike', 'holiday', 'hostel', 'hotel', 'island', 'itinerary', 'jet', 'journey',
-          'kayak', 'landmark', 'lane', 'limousine', 'lodge', 'luggage', 'map', 'marina', 'market',
-          'metro', 'mile', 'monument', 'motel', 'motorbike', 'mountain', 'museum', 'navigator',
-          'ocean', 'palace', 'park', 'passport', 'path', 'passenger', 'pier', 'pilot', 'plane',
-          'platform', 'plaza', 'port', 'postcard', 'quest', 'rail', 'railroad', 'railway', 'resort',
-          'ride', 'river', 'road', 'rocket', 'route', 'runway', 'safari', 'sail', 'sailboat',
-          'scooter', 'sea', 'seat', 'ship', 'shore', 'shuttle', 'sight', 'sign', 'souvenir',
-          'station', 'steamer', 'street', 'subway', 'suitcase', 'safari', 'taxi', 'temple', 'tent',
-          'terminal', 'ticket', 'tour', 'tourist', 'tower', 'track', 'traffic', 'trail', 'train',
-          'tram', 'transit', 'travel', 'traveler', 'trek', 'trip', 'trolley', 'truck', 'tunnel',
-          'vacation', 'van', 'vehicle', 'vessel', 'village', 'visa', 'visit', 'visitor', 'voyage',
-          'wagon', 'walk', 'way', 'wheel', 'world', 'yacht'
+          'airplane', 'airport', 'anchor', 'atlas', 'avenue', 'backpack', 'bag', 'baggage', 'bicycle',
+          'bike', 'boat', 'border', 'bridge', 'bus', 'cab', 'cabin', 'camel', 'camp', 'camper',
+          'canal', 'canoe', 'car', 'caravan', 'cargo', 'carriage', 'charter', 'city', 'coach',
+          'compass', 'cruise', 'customs', 'deck', 'departure', 'destination', 'dock', 'driver',
+          'embassy', 'engine', 'express', 'fare', 'ferry', 'flight', 'freeway', 'fuel', 'garage',
+          'gate', 'globe', 'guide', 'harbor', 'helicopter', 'highway', 'hike', 'holiday', 'hostel',
+          'hotel', 'island', 'itinerary', 'jet', 'journey', 'kayak', 'landmark', 'lane', 'limousine',
+          'lodge', 'luggage', 'map', 'marina', 'metro', 'mile', 'motel', 'motorbike', 'navigator',
+          'passport', 'path', 'passenger', 'pier', 'pilot', 'plane', 'platform', 'port', 'postcard',
+          'quest', 'rail', 'railroad', 'railway', 'resort', 'ride', 'road', 'rocket', 'route',
+          'runway', 'safari', 'sail', 'sailboat', 'scooter', 'seat', 'ship', 'shuttle', 'sign',
+          'souvenir', 'station', 'street', 'subway', 'suitcase', 'taxi', 'terminal', 'ticket',
+          'tour', 'tourist', 'track', 'traffic', 'trail', 'train', 'tram', 'transit', 'travel',
+          'traveler', 'trek', 'trip', 'trolley', 'truck', 'tunnel', 'vacation', 'van', 'vehicle',
+          'vessel', 'visa', 'visit', 'visitor', 'voyage', 'wagon', 'wheel', 'yacht'
         ]
+      },
+      {
+        id: 'tech',
+        prompt: 'Something related to technology, computers, or gadgets',
+        topics: ['technology', 'computer', 'software', 'electronics', 'internet', 'digital', 'device'],
+        bonus: 125,
+        keywords: [
+          'adapter', 'algorithm', 'android', 'antenna', 'app', 'audio', 'avatar', 'backup',
+          'bandwidth', 'battery', 'binary', 'bluetooth', 'bot', 'browser', 'bug', 'byte', 'cable',
+          'cache', 'camera', 'cellphone', 'charger', 'chip', 'circuit', 'click', 'cloud', 'code',
+          'coding', 'computer', 'console', 'cookie', 'cpu', 'cursor', 'cyber', 'data', 'database',
+          'debug', 'desktop', 'device', 'digital', 'diode', 'disk', 'display', 'domain', 'download',
+          'drone', 'earbud', 'email', 'encrypt', 'ethernet', 'file', 'filter', 'firewall', 'flash',
+          'folder', 'font', 'format', 'gadget', 'game', 'gaming', 'gigabyte', 'glitch', 'graphics',
+          'hack', 'hardware', 'headphone', 'headset', 'host', 'html', 'hub', 'icon', 'inbox',
+          'input', 'internet', 'ipod', 'java', 'joystick', 'key', 'keyboard', 'keypad', 'laptop',
+          'laser', 'lens', 'link', 'linux', 'login', 'macro', 'malware', 'media', 'memory', 'menu',
+          'message', 'microchip', 'microphone', 'mobile', 'modem', 'monitor', 'motherboard', 'mouse',
+          'network', 'node', 'offline', 'online', 'output', 'packet', 'page', 'password', 'patch',
+          'phone', 'pixel', 'platform', 'plug', 'podcast', 'port', 'portal', 'power', 'printer',
+          'processor', 'profile', 'program', 'proxy', 'python', 'radar', 'radio', 'ram', 'reboot',
+          'remote', 'robot', 'robotics', 'router', 'scanner', 'screen', 'script', 'scroll', 'search',
+          'sensor', 'server', 'signal', 'silicon', 'sim', 'smart', 'smartphone', 'software', 'solar',
+          'sonar', 'spam', 'speaker', ' storage', 'stream', 'switch', 'sync', 'system', 'tab',
+          'tablet', 'tech', 'telecom', 'television', 'terminal', 'text', 'token', 'touchscreen',
+          'trackpad', 'transistor', 'upload', 'url', 'usb', 'user', 'video', 'virtual', 'virus',
+          'voltage', 'watt', 'web', 'webcam', 'website', 'wifi', 'window', 'wire', 'wireless', 'zoom'
+        ]
+      },
+      {
+        id: 'tools',
+        prompt: 'A tool, hardware item, or building material',
+        topics: ['tool', 'hardware', 'construction', 'carpentry', 'workshop', 'material'],
+        bonus: 125,
+        keywords: [
+          'adhesive', 'anvil', 'axe', 'beam', 'belt', 'bench', 'bit', 'blade', 'board', 'bolt',
+          'brace', 'bracket', 'brass', 'brick', 'brush', 'bucket', 'cable', 'caulk', 'cement',
+          'chain', 'chainsaw', 'chalk', 'chisel', 'clamp', 'clay', 'clip', 'coil', 'concrete',
+          'copper', 'cord', 'crane', 'crowbar', 'cutter', 'drill', 'duct', 'epoxy', 'file',
+          'filter', 'flashlight', 'foam', 'forge', 'frame', 'fuse', 'gauge', 'gear', 'glass',
+          'glove', 'glue', 'goggles', 'granite', 'gravel', 'grinder', 'grout', 'hammer', 'handle',
+          'hardhat', 'hatchet', 'hinge', 'hoe', 'hook', 'hose', 'iron', 'jack', 'jig', 'jigsaw',
+          'joint', 'kiln', 'knife', 'knob', 'ladder', 'latch', 'lathe', 'lead', 'level', 'lever',
+          'lime', 'lock', 'lumber', 'magnet', 'mallet', 'marble', 'mask', 'mason', 'measure',
+          'metal', 'meter', 'mill', 'mixer', 'mortar', 'motor', 'nail', 'nozzle', 'nut', 'oak',
+          'oil', 'paint', 'paintbrush', 'pallet', 'panel', 'peg', 'pickaxe', 'pine', 'pipe',
+          'plane', 'plank', 'plaster', 'plastic', 'pliers', 'plug', 'plumb', 'plywood', 'pole',
+          'polish', 'post', 'press', 'primer', 'pulley', 'pump', 'putty', 'rack', 'rake', 'ratchet',
+          'rebar', 'rivet', 'rod', 'roller', 'rope', 'router', 'rubber', 'ruler', 'rust', 'sand',
+          'sander', 'sandpaper', 'saw', 'scaffold', 'scale', 'scraper', 'screw', 'screwdriver',
+          'seal', 'sealant', 'shears', 'sheet', 'shingle', 'shovel', 'sieve', 'slate', 'sledge',
+          'socket', 'solder', 'spade', 'spanner', 'spike', 'spring', 'square', 'stain', 'staple',
+          'stapler', 'steel', 'stone', 'strap', 'stud', 'switch', 'tack', 'tape', 'tarp', 'tile',
+          'timber', 'tin', 'tongs', 'tool', 'toolbox', 'torch', 'trowel', 'tube', ' twine', 'valve',
+          'varnish', 'vise', 'washer', 'wedge', 'weld', 'welder', 'wheel', 'wheelbarrow', 'winch',
+          'wire', 'wood', 'wrench', 'zinc'
+        ]
+      },
+      {
+        id: 'emotions',
+        prompt: 'An emotion, feeling, or personality trait',
+        topics: ['emotion', 'feeling', 'mood', 'personality', 'attitude', 'character'],
+        bonus: 125,
+        keywords: [
+          'affection', 'afraid', 'agony', 'alarm', 'alert', 'amazed', 'ambition', 'anger', 'angry',
+          'anguish', 'annoyed', 'anxiety', 'anxious', 'apathy', 'ashamed', 'awe', 'bashful', 'bitter',
+          'bliss', 'bold', 'bored', 'boredom', 'brave', 'bravery', 'calm', 'care', 'caring',
+          'cautious', 'charm', 'cheer', 'cheerful', 'clever', 'comfort', 'compassion', 'confident',
+          'confused', 'content', 'courage', 'coward', 'cranky', 'creative', 'cruel', 'curious',
+          'cynical', 'daring', 'delight', 'despair', 'devotion', 'disgust', 'distress', 'doubt',
+          'dread', 'eager', 'ecstasy', 'elated', 'empathy', 'energy', 'envy', 'euphoria', 'excited',
+          'faith', 'fear', 'fearless', 'fierce', 'fond', 'foolish', 'friendly', 'fright', 'fun',
+          'funny', 'furious', 'fury', 'generous', 'gentle', 'glad', 'glee', 'gloom', 'gloomy',
+          'grace', 'grateful', 'greed', 'greedy', 'grief', 'grim', 'grumpy', 'guilt', 'guilty',
+          'happy', 'happiness', 'hate', 'hatred', 'helpful', 'honest', 'honesty', 'honor', 'hope',
+          'hopeful', 'horror', 'hostile', 'humble', 'humor', 'hurt', 'innocent', 'inspired', 'irate',
+          'jealous', 'jealousy', 'jolly', 'joy', 'joyful', 'keen', 'kind', 'kindness', 'lazy',
+          'lonely', 'longing', 'love', 'loving', 'loyal', 'loyalty', 'lucky', 'mad', 'meek',
+          'melancholy', 'mercy', 'merry', 'mirth', 'misery', 'modest', 'moody', 'nervous', 'nice',
+          'noble', 'nostalgia', 'optimism', 'outrage', 'panic', 'passion', 'patient', 'peace',
+          'peaceful', 'pity', 'playful', 'pleasure', 'polite', 'pride', 'proud', 'quiet', 'rage',
+          'regret', 'relief', 'remorse', 'respect', 'restless', 'romance', 'rude', 'sad', 'sadness',
+          'sanity', 'scared', 'selfish', 'serene', 'serious', 'shame', 'shock', 'shy', 'silly',
+          'sincere', 'smart', 'sorrow', 'spite', 'stress', 'stubborn', 'surprise', 'sympathy',
+          'tender', 'tense', 'terror', 'thankful', 'thrill', 'timid', 'tired', 'trust', 'uneasy',
+          'upset', 'vain', 'valor', 'warmth', 'weary', 'wise', 'wit', 'witty', 'wonder', 'worry',
+          'wrath', 'zeal', 'zest'
+        ]
+      },
+      {
+        id: 'space',
+        prompt: 'Something in outer space, astronomy, or physics',
+        topics: ['astronomy', 'space', 'cosmos', 'planet', 'physics', 'universe', 'star'],
+        bonus: 130,
+        keywords: [
+          'alien', 'apollo', 'asteroid', 'astronaut', 'astronomy', 'atmosphere', 'atom', 'aurora',
+          'axis', 'blackhole', 'capsule', 'celestial', 'cluster', 'comet', 'constellation', 'corona',
+          'cosmic', 'cosmos', 'crater', 'darkness', 'dust', 'dwarf', 'earth', 'eclipse', 'energy',
+          'equinox', 'ether', 'exoplanet', 'flare', 'force', 'fusion', 'galaxy', 'gamma', 'gas',
+          'giant', 'gravity', 'halo', 'helium', 'horizon', 'hubble', 'hydrogen', 'infinity', 'ion',
+          'jupiter', 'kelvin', 'kinetic', 'launch', 'light', 'lightyear', 'lunar', 'magnet', 'mars',
+          'mass', 'matter', 'mercury', 'meteor', 'meteorite', 'milkyway', 'module', 'moon', 'nasa',
+          'nebula', 'neptune', 'neutron', 'nova', 'nucleus', 'observatory', 'orbit', 'orbiter',
+          'orion', 'oxygen', 'ozone', 'parallax', 'phase', 'photon', 'physics', 'planet', 'plasma',
+          'pluto', 'probe', 'proton', 'pulsar', 'quantum', 'quasar', 'radiation', 'radio', 'ray',
+          'redshift', 'ring', 'rocket', 'rover', 'satellite', 'saturn', 'shuttle', 'sky', 'solar',
+          'solstice', 'space', 'spacecraft', 'spaceship', 'spacesuit', 'spectrum', 'star',
+          'starlight', 'station', 'sun', 'sunspot', 'supernova', 'telescope', 'thermal', ' thrust',
+          'titan', 'trajectory', 'transit', 'universe', 'uranus', 'vacuum', 'velocity', 'venus',
+          'void', 'vortex', 'wave', 'weightless', 'wormhole', 'zenith', 'zodiac'
+        ]
+      },
+      {
+        id: 'weather',
+        prompt: 'Something related to weather, seasons, or climate',
+        topics: ['weather', 'climate', 'meteorology', 'storm', 'season', 'rain', 'wind'],
+        bonus: 120,
+        keywords: [
+          'air', 'arid', 'autumn', 'avalanche', 'barometer', 'blizzard', 'breeze', 'calm', 'chill',
+          'chilly', 'clear', 'climate', 'cloud', 'cloudy', 'cold', 'cool', 'cyclone', 'damp',
+          'degree', 'dew', 'downpour', 'draft', 'drizzle', 'drought', 'dry', 'dust', 'el-nino',
+          'equinox', 'fall', 'flood', 'flurry', 'fog', 'foggy', 'forecast', 'freeze', 'freezing',
+          'frost', 'gale', 'global', 'gloom', 'gust', 'hail', 'hailstone', 'haze', 'hazy', 'heat',
+          'heatwave', 'high', 'hot', 'humid', 'humidity', 'hurricane', 'ice', 'icicle', 'icy',
+          'jetstream', 'lightning', 'low', 'melt', 'mild', 'mist', 'misty', 'monsoon', 'muggy',
+          'overcast', 'ozone', 'polar', 'precipitation', 'pressure', 'puddle', 'radar', 'rain',
+          'rainbow', 'raincoat', 'raindrop', 'rainy', 'season', 'shade', 'shower', 'sky', 'sleet',
+          'slush', 'smog', 'snow', 'snowball', 'snowflake', 'snowstorm', 'snowy', 'solstice',
+          'spring', 'squall', 'storm', 'stormy', 'summer', 'sun', 'sunburn', 'sunlight', 'sunny',
+          'SUNSHINE', 'swelter', 'temperature', 'thaw', 'thermometer', 'thunder', 'thunderstorm',
+          'tornado', 'tropical', 'typhoon', 'umbrella', 'vapor', 'warm', 'warmth', 'weather', 'wet',
+          'whirlwind', 'wind', 'windchill', 'windy', 'winter', ' wintry', 'zephyr'
+        ]
+      },
+      {
+        id: 'plants',
+        prompt: 'A plant, tree, flower, fruit, or vegetable',
+        topics: ['plant', 'flower', 'tree', 'fruit', 'vegetable', 'botany', 'herb', 'garden'],
+        bonus: 120,
+        keywords: [
+          'acacia', 'acorn', 'aloe', 'almond', 'apple', 'apricot', 'ash', 'asparagus', 'avocado',
+          'azalea', 'bamboo', 'banana', 'bark', 'barley', 'basil', 'bean', 'beech', 'beet', 'berry',
+          'birch', 'blackberry', 'blossom', 'blueberry', 'bonsai', 'branch', 'broccoli', 'bud',
+          'bulb', 'bush', 'cabbage', 'cactus', 'carnations', 'carrot', 'cashew', 'cedar', 'celery',
+          'cherry', 'chestnut', 'chili', 'chive', 'citrus', 'clover', 'coconut', 'corn', 'cotton',
+          'cranberry', 'crocus', 'cucumber', 'cypress', 'daffodil', 'dahlia', 'daisy', 'dandelion',
+          'date', 'eggplant', 'elm', 'eucalyptus', 'evergreen', 'fern', 'fig', 'fir', 'flora',
+          'flower', 'foliage', 'forest', 'fruit', 'fungus', 'garlic', 'geranium', 'ginger', 'Ginseng',
+          'gourd', 'grain', 'grape', 'grapefruit', 'grass', 'guava', 'hazel', 'hedge', 'hemp',
+          'herb', 'hibiscus', 'holly', 'hops', 'hyacinth', 'iris', 'ivy', 'jasmine', 'juniper',
+          'kale', 'kelp', 'kiwi', 'lavender', 'leaf', 'leek', 'lemon', 'lentil', 'lettuce', 'lilac',
+          'lily', 'lime', 'lotus', 'magnolia', 'maize', 'mango', 'maple', 'marigold', 'melon',
+          'mint', 'mistletoe', 'moss', 'mushroom', 'mustard', 'nectarine', 'nettle', 'nut', 'oak',
+          'oat', 'olive', 'onion', 'orange', 'orchid', 'oregano', 'palm', 'pansy', 'papaya',
+          'parsley', 'pea', 'peach', 'peanut', 'pear', 'pecan', 'peony', 'pepper', 'petal', 'pine',
+          'pineapple', 'pistachio', 'plant', 'plum', 'poplar', 'poppy', 'potato', 'pumpkin',
+          'radish', 'raisin', 'raspberry', 'reed', 'rice', 'root', 'rose', 'rosemary', 'rye',
+          'saffron', 'sage', 'sapling', 'seaweed', 'seed', 'sequoia', 'shrub', 'spinach', 'spore',
+          'sprout', 'spruce', 'squash', 'stem', 'strawberry', 'sunflower', 'sycamore', 'tangerine',
+          'thistle', 'thorn', 'thyme', 'tomato', 'tree', 'trunk', 'tulip', 'turnip', 'twig',
+          'vanilla', 'vegetable', 'vine', 'violet', 'walnut', 'watermelon', 'weed', 'wheat',
+          'willow', 'yam', 'yew', 'yucca', 'zinnia', 'zucchini'
+        ]
+      },
+      {
+        id: 'colors_materials',
+        prompt: 'A color, gemstone, metal, or fabric',
+        topics: ['color', 'gemstone', 'metal', 'fabric', 'mineral', 'material', 'jewel'],
+        bonus: 130,
+        keywords: [
+          'amber', 'amethyst', 'aqua', 'azure', 'beige', 'black', 'blue', 'brass', 'bronze',
+          'brown', 'burgundy', 'burlap', 'canvas', 'cashmere', 'charcoal', 'chrome', 'cobalt',
+          'copper', 'coral', 'cotton', 'cream', 'crimson', 'crystal', 'cyan', 'denim', 'diamond',
+          'ebony', 'emerald', 'felt', 'flannel', 'fleece', 'garnet', 'gem', 'glass', 'gold',
+          'golden', 'granite', 'gray', 'green', 'indigo', 'iron', 'ivory', 'jade', 'jasper',
+          'khaki', 'lace', 'lavender', 'lead', 'leather', 'lilac', 'linen', 'magenta', 'mahogany',
+          'marble', 'maroon', 'mauve', 'mercury', 'metal', 'mint', 'navy', 'neon', 'nickel',
+          'nylon', 'obsidian', 'ochre', 'olive', 'onyx', 'opal', 'orange', 'orchid', 'pearl',
+          'pewter', 'pink', 'platinum', 'plum', 'polyester', 'porcelain', 'purple', 'quartz',
+          'rayon', 'red', 'rose', 'ruby', 'rust', 'saffron', 'salmon', 'sapphire', 'satin',
+          'scarlet', 'sepia', 'silk', 'silver', 'slate', 'steel', 'stone', 'suede', 'tan',
+          'teal', 'terracotta', 'tin', 'titanium', 'topaz', 'turquoise', 'tweed', 'velvet',
+          'vermilion', 'violet', 'white', 'wool', 'yellow', 'zinc'
+        ]
+      },
+      {
+        id: 'countries_cities',
+        prompt: 'A country, city, river, or famous place on Earth',
+        topics: ['country', 'city', 'geography', 'capital', 'continent', 'nation'],
+        bonus: 125,
+        keywords: [] // Automatically includes all 266 CATEGORY_SETS.places + Datamuse geographic checks
+      },
+      {
+        id: 'drinks_desserts',
+        prompt: 'A drink, beverage, dessert, or sweet treat',
+        topics: ['drink', 'beverage', 'dessert', 'candy', 'sweet', 'cake', 'coffee'],
+        bonus: 120,
+        keywords: [
+          'ale', 'applejuice', 'biscuit', 'brownie', 'bubbletea', 'butterscotch', 'cacao', 'cake',
+          'candy', 'cannoli', 'cappuccino', 'caramel', 'chai', 'champagne', 'cheesecake', 'chocolate',
+          'CHURRO', 'cider', 'cobbler', 'cocoa', 'coconut', 'coffee', 'cola', 'cookie', 'cordial',
+          'cream', 'crepe', 'croissant', 'cupcake', 'custard', 'danish', 'dessert', 'donut',
+          'doughnut', 'drink', 'eclair', 'eggnog', 'espresso', 'fizzy', 'float', 'fondant', 'frappe',
+          'frosting', 'fudge', 'gelato', 'gingerale', 'gingerbread', 'glaze', 'gum', 'gummy',
+          'honey', 'hotchocolate', 'ice', 'icecream', 'icing', 'jam', 'jelly', 'juice', 'latte',
+          'lemonade', 'licorice', 'limeade', 'lollipop', 'macaron', 'malt', 'maple', 'marshmallow',
+          'matcha', 'meringue', 'milk', 'milkshake', 'mint', 'mocha', 'mocktail', 'mousse', 'muffin',
+          'nectar', 'nougat', 'parfait', 'pastry', 'pie', 'pop', 'popsicle', 'praline', 'pudding',
+          'punch', 'scone', 'shake', 'sherbet', 'smoothie', 'soda', 'sorbet', 'souffle', 'sprinkle',
+          'sugar', 'sundae', 'syrup', 'tart', 'tea', 'tiramisu', 'toffee', 'trifle', 'truffle',
+          'vanilla', 'wafer', 'waffle', 'water', 'whipped', 'yogurt'
+        ]
+      },
+      {
+        id: 'hobbies_arts',
+        prompt: 'Something related to art, books, movies, or hobbies',
+        topics: ['art', 'hobby', 'craft', 'painting', 'cinema', 'literature', 'photography'],
+        bonus: 120,
+        keywords: [
+          'acting', 'actor', 'acrylic', 'album', 'anime', 'antique', 'archery', 'art', 'artist',
+          'author', 'ballet', 'bead', 'blog', 'boardgame', 'book', 'brush', 'calligraphy', 'camera',
+          'camping', 'canvas', 'card', 'cartoon', 'carving', 'ceramics', 'chalk', 'chapter',
+          'charcoal', 'chess', 'cinema', 'clay', 'collage', 'collect', 'color', 'comedy', 'comic',
+          'concert', 'cooking', 'costume', 'craft', 'crayon', 'crochet', 'crossword', 'curtain',
+          'dance', 'dancing', 'design', 'diary', 'director', 'diy', 'doll', 'drama', 'draw',
+          'drawing', 'easel', 'edit', 'embroidery', 'encore', 'essay', 'etching', 'fable',
+          'fantasy', 'fiction', 'film', 'fishing', 'folk', 'frame', 'gallery', 'game', 'gaming',
+          'garden', 'gardening', 'genre', 'glaze', 'hiking', 'hobby', 'humor', 'icon', 'ink',
+          'journal', 'juggling', 'kiln', 'knit', 'knitting', 'lace', 'lens', 'lyric', 'magic',
+          'manga', 'marble', 'mask', 'matinee', 'memoir', 'model', 'mosaic', 'movie', 'MURAL',
+          'museum', 'music', 'mystery', 'myth', 'needle', 'novel', 'oil', 'opera', 'origami',
+          'paint', 'painting', 'palette', 'paper', 'pastel', 'pattern', 'pen', 'pencil', 'photo',
+          'photography', 'piano', 'picture', 'play', 'plot', 'poem', 'poet', 'poetry', 'portrait',
+          'poster', 'pottery', 'print', 'prose', 'puppet', 'puzzle', 'quilt', 'quilting', 'radio',
+          'read', 'reading', 'recipe', 'record', 'rehearsal', 'riddle', 'role', 'romance', 'scene',
+          'script', 'sculpt', 'sculpture', 'sequel', 'sew', 'sewing', ' shade', 'show', 'singing',
+          'sketch', ' song', 'stage', 'stamp', 'statue', 'stitch', 'story', 'studio', 'style',
+          'theater', 'theme', 'thread', 'thriller', 'tile', 'toy', 'trailer', 'travel', 'trivia',
+          'tripod', ' trivia', 'video', 'vinyl', 'watercolor', 'weave', 'weaving', 'woodwork',
+          'write', 'writing', 'yarn', 'yoga'
+        ]
+      },
+      {
+        id: 'fantasy_history',
+        prompt: 'Something from history, mythology, royalty, or fantasy',
+        topics: ['history', 'mythology', 'medieval', 'fantasy', 'royalty', 'ancient', 'knight'],
+        bonus: 130,
+        keywords: [
+          'alchemy', 'amulet', 'ancient', 'angel', 'archer', 'armor', 'arrow', 'artifact', 'axe',
+          'banner', 'bard', 'baron', 'battle', 'beast', 'blade', 'bow', 'bronze', 'cannon',
+          'castle', 'catapult', 'cauldron', 'centaur', 'chalice', 'chariot', 'charm', 'chronicle',
+          'citadel', 'clan', 'cloak', 'colony', 'conquest', 'crown', 'crusade', 'crypt', 'crystal',
+          'curse', 'dagger', 'demon', 'dragon', 'druid', 'duchess', 'duel', 'duke', 'dungeon',
+          'dynasty', 'elf', 'elixir', 'emblem', 'emperor', 'empire', 'empress', 'enchant', 'epic',
+          'era', 'excalibur', 'fable', 'fairy', 'feast', 'feudal', 'folklore', 'fort', 'fortress',
+          'genie', 'ghost', 'giant', 'gladiator', 'goblin', 'goddess', 'gold', 'golem', 'grail',
+          'griffin', 'guild', 'halberd', 'heir', 'helmet', 'herald', 'hero', 'history', 'hydra',
+          'idol', 'imperial', 'jester', 'jewel', 'joust', 'keep', 'king', 'kingdom', 'knight',
+          'labyrinth', 'lance', 'legend', 'legion', 'lord', 'lore', 'mace', 'magic', 'magician',
+          'manor', 'medieval', 'mermaid', 'moat', 'monarch', 'monk', 'monster', 'monument', 'mummy',
+          'muse', 'myth', 'noble', 'nymph', 'oracle', 'orc', 'palace', 'paladin', 'papyrus',
+          'peasant', 'pegasus', 'pharaoh', 'phoenix', 'pirate', 'plague', 'potion', 'prince',
+          'princess', 'prophet', 'pyramid', 'queen', 'quest', 'realm', 'rebellion', 'relic',
+          'reign', 'renaissance', 'riddle', 'ring', 'ritual', 'roman', 'royal', 'royalty', 'ruin',
+          'rune', 'saber', 'saga', 'samurai', 'scepter', 'scroll', 'shield', 'shrine', 'siege',
+          'siren', 'skeleton', 'slave', 'sorcerer', 'spear', 'spell', 'sphinx', 'spirit', 'squire',
+          'statue', 'steed', 'sword', 'talisman', 'temple', 'throne', 'titan', 'tomb', 'torch',
+          'tower', 'treasure', 'tribe', 'trident', 'troll', 'tunic', 'turret', 'tyrant', 'unicorn',
+          'valkyrie', 'vampire', 'vassal', 'vault', 'viking', 'villain', 'wand', 'war', 'warlock',
+          'warrior', 'witch', 'wizard', 'wraith', 'zeus'
+        ]
+      },
+      {
+        id: 'verbs_action',
+        prompt: 'An action word (a verb—something you can physically do)',
+        topics: ['verb', 'action', 'movement'],
+        bonus: 115,
+        keywords: [] // Checked via Datamuse part-of-speech tag ('v') + common verbs!
+      },
+      {
+        id: 'double_letters',
+        prompt: 'A word containing double letters back-to-back (like CO-FF-EE or A-PP-LE)',
+        topics: ['pattern_double'],
+        bonus: 115,
+        keywords: []
+      },
+      {
+        id: 'same_start_end',
+        prompt: 'A word that STARTS and ENDS with the exact same letter (e.g., E-AGL-E or R-ADA-R)',
+        topics: ['pattern_bookend'],
+        bonus: 150,
+        keywords: []
       },
       {
         id: 'long7',
         prompt: 'A long English word of 7 or more letters',
-        topic: 'length_7',
+        topics: ['pattern_len7'],
         bonus: 110,
+        keywords: []
+      },
+      {
+        id: 'long9',
+        prompt: 'A massive English word of 9 or more letters',
+        topics: ['pattern_len9'],
+        bonus: 155,
         keywords: []
       }
     ];
-
-    function preloadEnglishDictionary() {
-      if (englishDictionarySet) return Promise.resolve(englishDictionarySet);
-      if (dictionaryLoadingPromise) return dictionaryLoadingPromise;
-
-      dictionaryLoadingPromise = fetch('https://cdn.jsdelivr.net/npm/an-array-of-english-words@2.0.0/index.json')
-        .then((res) => (res.ok ? res.json() : null))
-        .then((arr) => {
-          if (Array.isArray(arr) && arr.length > 50000) {
-            englishDictionarySet = new Set(arr.map((w) => String(w).toLowerCase()));
-            ['am', 'an', 'as', 'at', 'be', 'by', 'do', 'go', 'he', 'hi', 'if', 'in', 'is', 'it', 'me', 'my', 'no', 'of', 'oh', 'ok', 'on', 'or', 'ox', 'so', 'to', 'up', 'us', 'we'].forEach((w) =>
-              englishDictionarySet.add(w)
-            );
-            Object.values(CATEGORY_SETS).forEach((set) => {
-              set.forEach((w) => englishDictionarySet.add(w));
-            });
-          }
-          return englishDictionarySet;
-        })
-        .catch(() => null);
-
-      return dictionaryLoadingPromise;
-    }
-
-    function looksLikeGibberishOffline(word) {
-      if (!/[aeiouy]/i.test(word)) return true;
-      if (/(.)\1\1\1/.test(word)) return true;
-      if (/[^aeiouy]{6,}/i.test(word)) return true;
-      return false;
-    }
-
-    async function fetchWordFrequencyAndVerify(word) {
-      // Queries Datamuse once for definition + corpus frequency tag ("f:12.34")
-      try {
-        const res = await fetch(`https://api.datamuse.com/words?sp=${encodeURIComponent(word)}&md=df&max=1`);
-        if (res.ok) {
-          const json = await res.json();
-          if (Array.isArray(json) && json.length > 0 && json[0].word?.toLowerCase() === word) {
-            const item = json[0];
-            let freq = null;
-            if (Array.isArray(item.tags)) {
-              const fTag = item.tags.find((t) => typeof t === 'string' && t.startsWith('f:'));
-              if (fTag) freq = parseFloat(fTag.slice(2));
-            }
-            if (freq !== null && !isNaN(freq)) {
-              wordFrequencyCache.set(word, freq);
-            }
-            const hasDefs = Array.isArray(item.defs) && item.defs.length > 0;
-            return { matched: true, hasDefs, freq };
-          }
-        }
-      } catch (_) {}
-      return { matched: false, hasDefs: false, freq: null };
-    }
-
-    async function isRealEnglishWord(rawWord) {
-      const word = sanitizeWordInput(rawWord);
-      if (!word) return false;
-
-      if (verifiedWordCache.has(word)) {
-        return verifiedWordCache.get(word);
-      }
-
-      for (const set of Object.values(CATEGORY_SETS)) {
-        if (set.has(word)) {
-          verifiedWordCache.set(word, true);
-          return true;
-        }
-      }
-
-      if (!englishDictionarySet) {
-        await Promise.race([
-          preloadEnglishDictionary(),
-          new Promise((r) => setTimeout(r, 1100))
-        ]);
-      }
-
-      if (looksLikeGibberishOffline(word)) {
-        verifiedWordCache.set(word, false);
-        return false;
-      }
-
-      if (englishDictionarySet && englishDictionarySet.has(word)) {
-        verifiedWordCache.set(word, true);
-        return true;
-      }
-
-      const dm = await fetchWordFrequencyAndVerify(word);
-      if (dm.matched && dm.hasDefs) {
-        verifiedWordCache.set(word, true);
-        return true;
-      }
-
-      try {
-        const dictRes = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`);
-        if (dictRes.ok) {
-          verifiedWordCache.set(word, true);
-          return true;
-        }
-        if (dictRes.status === 404) {
-          verifiedWordCache.set(word, false);
-          return false;
-        }
-      } catch (_) {}
-
-      if (englishDictionarySet) {
-        verifiedWordCache.set(word, false);
-        return false;
-      }
-
-      return !looksLikeGibberishOffline(word);
-    }
-
-    // Calculate rich points based on Word Length + Letter Scarcity + Vocabulary Niche/Rarity!
-    async function calculateWordPoints(word, challengeBonus = 0) {
-      const len = word.length;
-
-      // 1. Length points: scales quadratically so longer words earn markedly more
-      // 3 chars -> 15, 5 chars -> 31, 7 chars -> 52, 9 chars -> 78, 12+ chars -> 115+
-      const lengthPoints = Math.round(len * 4 + Math.pow(Math.max(0, len - 2), 1.55) * 3.5);
-
-      // 2. Letter Scarcity points (unique uncommon letters used)
-      const uniqueChars = new Set(word.split(''));
-      let letterRarityPoints = 0;
-      uniqueChars.forEach((ch) => {
-        letterRarityPoints += LETTER_SCARCITY_POINTS[ch] || 0;
-      });
-
-      // 3. Vocabulary Niche / Uniqueness points (Corpus frequency per million words)
-      let freq = wordFrequencyCache.has(word) ? wordFrequencyCache.get(word) : null;
-      if (freq === null) {
-        const dm = await Promise.race([
-          fetchWordFrequencyAndVerify(word),
-          new Promise((r) => setTimeout(() => r({ freq: null }), 650))
-        ]);
-        freq = dm ? dm.freq : null;
-      }
-
-      let nichePoints = 0;
-      let nicheTier = '';
-
-      if (COMMON_EVERYDAY_WORDS.has(word)) {
-        nichePoints = 0;
-      } else if (typeof freq === 'number' && !isNaN(freq)) {
-        if (freq < 0.15) {
-          nichePoints = 75;
-          nicheTier = 'Ultra-Niche';
-        } else if (freq < 0.8) {
-          nichePoints = 55;
-          nicheTier = 'Rare Gem';
-        } else if (freq < 3.5) {
-          nichePoints = 35;
-          nicheTier = 'Uncommon';
-        } else if (freq < 14) {
-          nichePoints = 16;
-          nicheTier = 'Distinct';
-        }
-      } else {
-        // Offline / unindexed rare English dictionary word heuristic
-        nichePoints = len >= 8 ? 40 : len >= 6 ? 22 : 10;
-        if (nichePoints >= 22) nicheTier = 'Uncommon';
-      }
-
-      const total = lengthPoints + letterRarityPoints + nichePoints + challengeBonus;
-      return {
-        total,
-        lengthPoints,
-        letterRarityPoints,
-        nichePoints,
-        nicheTier,
-        challengeBonus
-      };
-    }
 
     function rollNormalModeChallenge(room) {
       if (isHardMode(room)) return null;
@@ -719,15 +1021,99 @@
       const count = (room.usedWords || []).length;
       if (count === 0 || count % every !== 0) return null;
 
-      const picked = BONUS_CHALLENGES[Math.floor(Math.random() * BONUS_CHALLENGES.length)];
+      // Avoid repeating the last 5 challenges shown in this room
+      const recentIds = new Set((room.recentChallengeIds || []).slice(-5));
+      let candidates = BONUS_CHALLENGES.filter((c) => !recentIds.has(c.id));
+      if (candidates.length === 0) candidates = BONUS_CHALLENGES;
+
+      const picked = candidates[Math.floor(Math.random() * candidates.length)];
+      room.recentChallengeIds = [...(room.recentChallengeIds || []).slice(-8), picked.id];
+
       return {
         id: picked.id,
         prompt: picked.prompt,
-        topic: picked.topic,
+        topics: picked.topics,
         bonus: picked.bonus
       };
     }
 
+    async function verifyChallengeMatch(challenge, rawWord) {
+      const word = sanitizeWordInput(rawWord);
+      if (!challenge || !word) return false;
+
+      // 1. Instant Structural / Letter-Pattern Challenges
+      if (challenge.id === 'long7') return word.length >= 7;
+      if (challenge.id === 'long9') return word.length >= 9;
+      if (challenge.id === 'double_letters') return /([a-z])\1/i.test(word);
+      if (challenge.id === 'same_start_end') return word.length >= 3 && word[0] === word[word.length - 1];
+
+      // 2. Built-in Category Set Cross-Matches
+      if (challenge.id === 'living' && CATEGORY_SETS.animals.has(word)) return true;
+      if (challenge.id === 'countries_cities' && CATEGORY_SETS.places.has(word)) return true;
+      if ((challenge.id === 'kitchen' || challenge.id === 'plants' || challenge.id === 'drinks_desserts') && CATEGORY_SETS.food.has(word)) {
+        if (challenge.id === 'kitchen') return true;
+      }
+
+      // 3. Curated Challenge Keyword Match (also handles simple plural 's')
+      const template = BONUS_CHALLENGES.find((c) => c.id === challenge.id);
+      if (template && Array.isArray(template.keywords) && template.keywords.length > 0) {
+        const singular = word.endsWith('s') ? word.slice(0, -1) : word;
+        const hit = template.keywords.some((kw) => {
+          const cleanKw = kw.trim().toLowerCase();
+          return cleanKw === word || cleanKw === singular;
+        });
+        if (hit) return true;
+      }
+
+      // 4. Smart Dictionary Definition & Part-of-Speech Check via Datamuse
+      const topics = Array.isArray(challenge.topics)
+        ? challenge.topics
+        : template?.topics || [];
+
+      try {
+        const defRes = await fetch(`https://api.datamuse.com/words?sp=${encodeURIComponent(word)}&md=dp&max=1`);
+        if (defRes.ok) {
+          const defData = await defRes.json();
+          if (Array.isArray(defData) && defData.length > 0 && defData[0].word?.toLowerCase() === word) {
+            const entry = defData[0];
+
+            // Verb Challenge check ('v' in tags or 'v\t' in defs)
+            if (challenge.id === 'verbs_action') {
+              const isVerbTag = Array.isArray(entry.tags) && entry.tags.includes('v');
+              const isVerbDef = Array.isArray(entry.defs) && entry.defs.some((d) => d.startsWith('v\t'));
+              if (isVerbTag || isVerbDef) return true;
+            }
+
+            // Definition text mentions any of the challenge's core topic words!
+            if (Array.isArray(entry.defs) && topics.length > 0) {
+              const joinedDefs = entry.defs.join(' ').toLowerCase();
+              if (topics.some((tp) => joinedDefs.includes(tp.toLowerCase()))) {
+                return true;
+              }
+            }
+          }
+        }
+
+        // 5. Semantic Topic Neighborhood Fallback (Datamuse `topics` parameter)
+        if (topics.length > 0) {
+          const primaryTopics = topics.slice(0, 3).join(',');
+          const semRes = await fetch(
+            `https://api.datamuse.com/words?topics=${encodeURIComponent(primaryTopics)}&sp=${encodeURIComponent(word)}&max=1`
+          );
+          if (semRes.ok) {
+            const semList = await semRes.json();
+            if (Array.isArray(semList) && semList.some((x) => x.word?.toLowerCase() === word && (x.score || 0) > 0)) {
+              return true;
+            }
+          }
+        }
+      } catch (_) {}
+
+      return false;
+    }
+
+
+    
     async function verifyChallengeMatch(challenge, word) {
       if (!challenge || !word) return false;
       if (challenge.id === 'long7') {
